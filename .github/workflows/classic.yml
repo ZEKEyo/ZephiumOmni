@@ -1,0 +1,128 @@
+# Zephium Classic: check the fork's changes and build its Windows installer.
+# Every push to the classic branch publishes the installer as the rolling
+# "classic-latest" release, once the checks beside it have passed.
+name: Zephium Classic
+
+on:
+  push:
+    branches: [classic]
+    paths-ignore:
+      - "**/*.md"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: classic-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  frame:
+    name: Interface checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir frame run check
+      - run: pnpm --dir frame run build
+      - run: pnpm --dir frame run check:styles
+
+  layout-tests:
+    name: Layout tests (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: classic-tests
+      - run: cargo test --locked -p zephium-core layout
+      - run: cargo test --locked -p zephium-app shell::tests::tabs
+      - run: cargo test --locked -p zephium-store windows_work_storage
+
+  installer:
+    name: Windows installer
+    runs-on: windows-2025
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: classic-installer
+      - run: pnpm install --frozen-lockfile
+      - name: Write third-party notices
+        run: |
+          python3 scripts/release/third_party_notices.py target/THIRD_PARTY_NOTICES.txt \
+            || python scripts/release/third_party_notices.py target/THIRD_PARTY_NOTICES.txt
+      - name: Build
+        timeout-minutes: 90
+        working-directory: desktop
+        run: >-
+          pnpm tauri build --bundles nsis
+          --config tauri.classic.conf.json
+          --config '{"bundle":{"resources":{"../target/THIRD_PARTY_NOTICES.txt":"licenses/THIRD_PARTY_NOTICES.txt"}}}'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: zephium-classic-windows-x64
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    name: Publish classic-latest
+    needs: [frame, layout-tests, installer]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: zephium-classic-windows-x64
+          path: dist
+      - name: Replace the rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh release delete classic-latest --repo "$REPO" --cleanup-tag --yes || true
+          gh release create classic-latest dist/*-setup.exe \
+            --repo "$REPO" \
+            --target "$SHA" \
+            --latest \
+            --title "Zephium Classic (latest build)" \
+            --notes "Unofficial, unsigned Windows build of Zephium with tabs and the address bar above the page. Built from ${SHA}. It installs beside Zephium with its own profile and never updates itself; install a newer build from this page."
