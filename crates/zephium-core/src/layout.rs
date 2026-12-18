@@ -36,7 +36,7 @@ impl Default for Metrics {
 /// The tab row occupies the title bar and one gutter above the page.
 pub const TAB_ROW_HEIGHT: f64 = 40.0;
 
-/// Zephium Classic: the toolbar under the tab row holds the page's navigation
+/// Zephium Omni: the toolbar under the tab row holds the page's navigation
 /// and the address field (34px) with one gutter beneath it.
 pub const TOOLBAR_HEIGHT: f64 = 42.0;
 

@@ -31,8 +31,8 @@ pub use work_fixture::NativeWorkStorageTestSession;
 pub enum NativeApplication {
     /// The ordinary Zephium installation.
     Product,
-    /// The Zephium Classic fork's installation, kept apart from Zephium's profile.
-    Classic,
+    /// The Zephium Omni fork's installation, kept apart from Zephium's profile.
+    Omni,
     /// `pnpm dev` builds, kept apart from the installed product's profile.
     Development,
     /// The separately identified browser hardening review installation.
@@ -57,7 +57,7 @@ impl NativeApplication {
     fn component(self) -> &'static str {
         match self {
             Self::Product => "app.zephium",
-            Self::Classic => "app.zephium.classic",
+            Self::Omni => "app.zephium.omni",
             Self::Development => "app.zephium.dev",
             Self::ReviewQa => "app.zephium.review-qa",
             Self::ExtensionQa => "app.zephium.webext-qa",

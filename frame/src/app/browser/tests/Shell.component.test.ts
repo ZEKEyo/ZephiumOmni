@@ -87,7 +87,7 @@ test("top tabs follow the confirmed layout and keep a single native presentation
   flushSync();
   expect(strip()).not.toBeNull();
   expect(strip()!.getBoundingClientRect().height).toBe(40);
-  // Zephium Classic: the field and the page's buttons sit in a toolbar under the tabs.
+  // Zephium Omni: the field and the page's buttons sit in a toolbar under the tabs.
   expect(toolbar()!.getBoundingClientRect().height).toBe(42);
   expect(addresses()).toHaveLength(1);
   expect(toolbar()!.contains(addresses()[0]!)).toBe(true);

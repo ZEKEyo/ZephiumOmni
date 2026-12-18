@@ -1,4 +1,4 @@
-# Zephium Classic: handoff
+# Zephium Omni: handoff
 
 Unofficial personal fork of [Zephium](https://github.com/zephium-browser/Zephium)
 that adds a Chrome/Firefox-style layout: tabs in a row above the page, with
@@ -7,8 +7,8 @@ not affiliated with the Zephium project.
 
 ## Branches and remotes
 
-- `classic` is the fork's working branch and its GitHub default branch.
-- `origin` is `ZEKEyo/Zephium`; `upstream` is `zephium-browser/Zephium`
+- `omni` is the fork's working branch and its GitHub default branch.
+- `origin` is `ZEKEyo/ZephiumOmni`; `upstream` is `zephium-browser/Zephium`
   (push disabled).
 - The local `master` branch only holds the original project placeholder.
 
@@ -22,19 +22,19 @@ not affiliated with the Zephium project.
   the page through it.
 - `crates/zephium-core/src/layout.rs`: the band reserved above the page is the
   tab row (40px) plus the toolbar (42px).
-- Identity `app.zephium.classic` / "Zephium Classic"
-  (`desktop/tauri.classic.conf.json`, admitted in `zephium-private-fs` and
+- Identity `app.zephium.omni` / "Zephium Omni"
+  (`desktop/tauri.omni.conf.json`, admitted in `zephium-private-fs` and
   `zephium-store`). It installs beside official Zephium with its own profile
   and never auto-updates (`desktop/src/updates.rs` only updates `app.zephium`).
-- `.github/workflows/classic.yml` checks the interface, runs the layout tests
-  and builds the Windows installer on every push to `classic`, then publishes
-  it as the `classic-latest` release. Upstream workflows are disabled in the
+- `.github/workflows/omni.yml` checks the interface, runs the layout tests
+  and builds the Windows installer on every push to `omni`, then publishes
+  it as the `omni-latest` release. Upstream workflows are disabled in the
   fork.
 - English setting labels mention the address bar.
 
 ## Use it
 
-1. Download the setup from the fork's `classic-latest` release and install it
+1. Download the setup from the fork's `omni-latest` release and install it
    (it is unsigned, so SmartScreen asks: More info → Run anyway).
 2. Settings → Tabs → Tab layout → "Above the page, with the address bar".
 3. Optional: Settings → Appearance → Sidebar → Compact (Windows) to put the
@@ -44,9 +44,9 @@ not affiliated with the Zephium project.
 
 ```sh
 git fetch upstream
-git switch classic
+git switch omni
 git merge upstream/main
-git push origin classic
+git push origin omni
 ```
 
 If #1030 is merged upstream, the merge of `pr-1030` becomes a no-op. If

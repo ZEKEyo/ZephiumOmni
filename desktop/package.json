@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "node ../scripts/require-supported-platform.mjs && tauri dev --config tauri.dev.conf.json",
     "build": "node ../scripts/require-supported-platform.mjs && tauri build",
-    "build:classic": "node ../scripts/require-supported-platform.mjs && tauri build --config tauri.classic.conf.json --bundles nsis"
+    "build:omni": "node ../scripts/require-supported-platform.mjs && tauri build --config tauri.omni.conf.json --bundles nsis"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.6"

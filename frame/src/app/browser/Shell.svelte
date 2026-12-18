@@ -250,7 +250,7 @@
   // own head, as Work does.
   let toolPage = $derived(browserPage.toolPage());
   let besideRail = $derived(paneled || toolPage);
-  // Zephium Classic: with tabs above the page, the address field and the
+  // Zephium Omni: with tabs above the page, the address field and the
   // page's buttons sit in a toolbar under them. Work keeps its own column.
   // Exactly one field is mounted, because the presentation barrier verifies
   // the page through it.
