@@ -49,7 +49,9 @@ git merge upstream/main
 git push origin omni
 ```
 
-If #1030 is merged upstream, the merge of `pr-1030` becomes a no-op. If
+The fork has its own short README.md; if upstream edits theirs, keep ours when
+the merge conflicts. If #1030 is merged upstream, the merge of `pr-1030`
+becomes a no-op. If
 upstream changes the tab strip, re-check `Shell.svelte` and `layout.rs`.
 
 ## Known gaps
