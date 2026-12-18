@@ -77,11 +77,23 @@ test("top tabs follow the confirmed layout and keep a single native presentation
   emitNativeEvent("itemsChanged", items);
   const screen = await render(Shell);
   const strip = () => screen.container.querySelector<HTMLElement>('nav[aria-label="All tabs (2)"]');
+  // The presentation barrier verifies the page through the one address input.
+  const addresses = () => screen.container.querySelectorAll("[data-zephium-address]");
+  const toolbar = () => screen.container.querySelector<HTMLElement>(".stage-toolbar");
   expect(strip()).toBeNull();
+  expect(toolbar()).toBeNull();
+  expect(addresses()).toHaveLength(1);
   emitNativeEvent("uiCommand", "preference.ui.tab-layout=horizontal");
   flushSync();
   expect(strip()).not.toBeNull();
   expect(strip()!.getBoundingClientRect().height).toBe(40);
+  // Zephium Classic: the field and the page's buttons sit in a toolbar under the tabs.
+  expect(toolbar()!.getBoundingClientRect().height).toBe(42);
+  expect(addresses()).toHaveLength(1);
+  expect(toolbar()!.contains(addresses()[0]!)).toBe(true);
+  for (const label of ["Back", "Forward", "Reload"]) {
+    expect(toolbar()!.querySelector(`button[aria-label="${label}"]`)).not.toBeNull();
+  }
   expect(screen.container.querySelectorAll('[data-zephium-tab-id="first"]')).toHaveLength(1);
   expect(strip()!.querySelector("[data-zephium-tab-url]")).toBeNull();
   await page.elementLocator(strip()!).getByRole("button", { name: "Second", exact: true }).click();
@@ -105,6 +117,8 @@ test("top tabs follow the confirmed layout and keep a single native presentation
   emitNativeEvent("uiCommand", "preference.ui.tab-layout=vertical");
   flushSync();
   expect(strip()).toBeNull();
+  expect(toolbar()).toBeNull();
+  expect(addresses()).toHaveLength(1);
 });
 
 test("activating either Essentials list clears the sidebar selection before native activation", async () => {

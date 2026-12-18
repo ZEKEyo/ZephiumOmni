@@ -289,17 +289,19 @@ fn horizontal_tabs_keep_the_strip_clear_of_page_content_and_drop_targets() {
             .flatten()
             .unwrap()
     };
-    assert_eq!(last(), Rect::new(256.0, 48.0, 936.0, 744.0));
+    assert_eq!(last(), Rect::new(256.0, 90.0, 936.0, 702.0));
     let chrome = Arc::new(AsyncChrome::default());
     shell.chrome = chrome.clone();
     shell.handle(Command::SetSidebarHidden(true));
-    assert_eq!(last(), Rect::new(8.0, 48.0, 1184.0, 744.0));
+    assert_eq!(last(), Rect::new(8.0, 90.0, 1184.0, 702.0));
     let frame = chrome.last_frame().unwrap();
     assert!(frame.fill_width);
     assert_eq!(frame.rect, Rect::new(0.0, 0.0, 1200.0, 800.0));
-    assert_eq!(frame.overlay_bands, Some(Size::new(264.0, 48.0)));
+    assert_eq!(frame.overlay_bands, Some(Size::new(264.0, 90.0)));
     assert!(shell.resolve_drop(140.0, 22.0).is_none());
-    assert!(shell.resolve_drop(140.0, 50.0).is_some());
+    // The toolbar under the tab row is no drop target either.
+    assert!(shell.resolve_drop(140.0, 60.0).is_none());
+    assert!(shell.resolve_drop(140.0, 100.0).is_some());
 
     let setting = |layout: &str| Command::SetAppSetting {
         key: "ui.tab-layout".into(),
@@ -312,7 +314,7 @@ fn horizontal_tabs_keep_the_strip_clear_of_page_content_and_drop_targets() {
         shell.handle_operation(setting("vertical")).outcome,
         OperationOutcome::Rejected
     );
-    assert_eq!(last().y, 48.0);
+    assert_eq!(last().y, 90.0);
     store
         .reject_settings
         .store(false, std::sync::atomic::Ordering::Release);
@@ -320,13 +322,13 @@ fn horizontal_tabs_keep_the_strip_clear_of_page_content_and_drop_targets() {
         shell.handle_operation(setting("diagonal")).outcome,
         OperationOutcome::Rejected
     );
-    assert_eq!(last().y, 48.0);
+    assert_eq!(last().y, 90.0);
     shell.handle(setting("vertical"));
     assert_eq!(last(), Rect::new(8.0, 8.0, 1184.0, 784.0));
     assert!(!chrome.last_frame().unwrap().fill_width);
     assert_eq!(chrome.last_frame().unwrap().overlay_bands, None);
     shell.handle(setting("horizontal"));
-    assert_eq!(last().y, 48.0);
+    assert_eq!(last().y, 90.0);
     assert!(chrome.last_frame().unwrap().fill_width);
     assert_eq!(active_id(&screen), first);
     shell.handle(Command::SetSidebarHidden(false));
@@ -363,7 +365,7 @@ fn tab_layout_uses_the_preference_at_first_bootstrap() {
     shell.handle(Command::Bootstrap);
 
     assert_eq!(seen.lock().unwrap().as_slice(), ["horizontal"]);
-    assert_eq!(shell.windows.focused().unwrap().metrics.caption, 40.0);
+    assert_eq!(shell.windows.focused().unwrap().metrics.caption, 82.0);
     assert!(!shell.tab_layout_pending);
 }
 
@@ -387,8 +389,8 @@ fn unavailable_tab_layout_retries_off_the_shell_and_refreshes_the_frame() {
 
     *store.unavailable_setting.lock().unwrap() = None;
     super::history::drain_reads(&mut shell, store, reads);
-    assert_eq!(shell.windows.focused().unwrap().metrics.caption, 40.0);
-    assert_eq!(shell.pending_metrics.caption, 40.0);
+    assert_eq!(shell.windows.focused().unwrap().metrics.caption, 82.0);
+    assert_eq!(shell.pending_metrics.caption, 82.0);
     assert!(!shell.tab_layout_pending);
     shell.handle(Command::Bootstrap);
     assert_eq!(

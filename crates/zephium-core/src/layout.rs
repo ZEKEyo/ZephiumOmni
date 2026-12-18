@@ -34,9 +34,16 @@ impl Default for Metrics {
 }
 
 /// The tab row occupies the title bar and one gutter above the page.
+pub const TAB_ROW_HEIGHT: f64 = 40.0;
+
+/// Zephium Classic: the toolbar under the tab row holds the page's navigation
+/// and the address field (34px) with one gutter beneath it.
+pub const TOOLBAR_HEIGHT: f64 = 42.0;
+
+/// The band above the page when tabs sit on top: the tab row, then the toolbar.
 pub fn tab_strip_height(horizontal: bool) -> f64 {
     if horizontal {
-        40.0
+        TAB_ROW_HEIGHT + TOOLBAR_HEIGHT
     } else {
         0.0
     }

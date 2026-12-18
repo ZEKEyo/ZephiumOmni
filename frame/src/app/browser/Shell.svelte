@@ -13,10 +13,17 @@
   import { commands, type TabView } from "$shared/ipc/bindings";
   import { newTabImage } from "$session/newtab-background.svelte";
   import SkyLight from "./SkyLight.svelte";
+  import PageNavigation from "./PageNavigation.svelte";
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import { loadClearSiteData, loadSettings } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
-  import { AddressField, SiteDetails, SiteHead, findInPage } from "$features/address";
+  import {
+    AddressField,
+    SiteDetails,
+    SiteHead,
+    findInPage,
+    type SitePage,
+  } from "$features/address";
   import { SidebarPagePermission } from "$features/permissions";
   import { Dock } from "$features/dock";
   import { DownloadPulse, DownloadStatus } from "$features/downloads";
@@ -243,6 +250,12 @@
   // own head, as Work does.
   let toolPage = $derived(browserPage.toolPage());
   let besideRail = $derived(paneled || toolPage);
+  // Zephium Classic: with tabs above the page, the address field and the
+  // page's buttons sit in a toolbar under them. Work keeps its own column.
+  // Exactly one field is mounted, because the presentation barrier verifies
+  // the page through it.
+  let tabsOnTop = $derived(preferences.value("ui.tab-layout") === "horizontal");
+  let addressOnTop = $derived(tabsOnTop && !inWork);
   let incognito = $derived(tabs.profile()?.kind === "incognito");
   // The column's body settles in only when the environment changes, never on launch.
   let modeSwitched = $state(false);
@@ -470,6 +483,27 @@
         {compact}
       />{/await}{/if}{/snippet}
 
+<!-- The page controls that ride the address field, in either placement. -->
+{#snippet addressTrailing(page: SitePage | null)}
+  <UtilityTray
+    label={page === null
+      ? m.utilities()
+      : page.warning
+        ? m.site_info_label_status({ status: page.warning })
+        : m.site_info_label()}
+    warning={page?.warning}
+  >
+    {#snippet children(open)}
+      {#snippet siteHead(name: string | null, control?: Snippet)}
+        <SiteHead {page} label={name}>{@render control?.()}</SiteHead>
+      {/snippet}
+      <BlockerShield {open} head={page ? siteHead : undefined} />
+      <ExtensionsSection />
+      <SiteDetails {page} {open} />
+    {/snippet}
+  </UtilityTray>
+{/snippet}
+
 <!-- The chrome view starts at the window's corner in every shape and draws
      the gutter itself, which stays a place to drag the window by. -->
 <div
@@ -485,12 +519,14 @@
   <Sidebar
     >{#snippet browserBody(compact, sidebarVisible)}
       {#if compact && (inWork || besideRail)}
-        {#if !inWork && !(toolPage && !paneled)}<AddressField {compact} /><StoreInstallRail />{/if}
+        {#if !inWork && !(toolPage && !paneled)}
+          {#if !addressOnTop}<AddressField {compact} />{/if}<StoreInstallRail />
+        {/if}
         {#if paneled && IS_WINDOWS}
           {#if browserPage.currentPage() === "settings"}<ModeTabs compact standalone />{/if}
           <div class="rail-search"><SidebarSearch /></div>
         {:else if paneled}<ModeTabs compact standalone />{/if}
-      {:else if compact}<AddressField {compact} /><StoreInstallRail />
+      {:else if compact}{#if !addressOnTop}<AddressField {compact} />{/if}<StoreInstallRail />
       {:else if !incognito && preferences.enabled("work")}<div class="sidebar-head">
           <ModeTabs />
         </div>{/if}
@@ -512,27 +548,11 @@
             whole column, field included; the tray rides the field itself,
             because everything in it acts on the page the field names.
           -->
-            <AddressField {compact} {sidebarVisible}>
-              {#snippet trailing(page)}
-                <UtilityTray
-                  label={page === null
-                    ? m.utilities()
-                    : page.warning
-                      ? m.site_info_label_status({ status: page.warning })
-                      : m.site_info_label()}
-                  warning={page?.warning}
-                >
-                  {#snippet children(open)}
-                    {#snippet siteHead(name: string | null, control?: Snippet)}
-                      <SiteHead {page} label={name}>{@render control?.()}</SiteHead>
-                    {/snippet}
-                    <BlockerShield {open} head={page ? siteHead : undefined} />
-                    <ExtensionsSection />
-                    <SiteDetails {page} {open} />
-                  {/snippet}
-                </UtilityTray>
-              {/snippet}
-            </AddressField>
+            {#if !addressOnTop}<AddressField
+                {compact}
+                {sidebarVisible}
+                trailing={addressTrailing}
+              />{/if}
             <!-- Work floats its page over the whole window, sidebar included. -->
             {#if !inWork}<SidebarPagePermission />{/if}
 
@@ -643,12 +663,18 @@
       >{/snippet}</Sidebar
   >
   <div class="stage-column">
-    {#if browserPage.currentPage() === null && preferences.value("ui.tab-layout") === "horizontal"}
+    {#if browserPage.currentPage() === null && tabsOnTop}
       {#key tabs.activeSpaceId()}<TabStrip
           closable={closableTabs}
           onSelect={selectSingle}
           switcher={openSwitcher}
         />{/key}
+    {/if}
+    {#if addressOnTop}
+      <div class="stage-toolbar" data-tauri-drag-region>
+        <PageNavigation />
+        <AddressField trailing={addressTrailing} />
+      </div>
     {/if}
     {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
         {m.browser_nav_failed()}
@@ -836,6 +862,22 @@
   .stage-column > :global(main) {
     flex: 1;
     min-height: 0;
+  }
+
+  /* Native reserves layout::TOOLBAR_HEIGHT for this row: the 34px field and
+     its own 8px bottom gutter. It starts at the page's edge, as the tab row does. */
+  .stage-toolbar {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: flex-start;
+    height: 42px;
+    padding-inline-start: 8px;
+  }
+
+  .stage-toolbar > :global(form) {
+    flex: 1;
+    min-width: 0;
   }
 
   .rail-search {
