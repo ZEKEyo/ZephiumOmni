@@ -5,6 +5,12 @@ that adds a Chrome/Firefox-style layout: tabs in a row above the page, with
 back, forward, reload and the address field in a toolbar under them. It is
 not affiliated with the Zephium project.
 
+## Status (2026-12-19)
+
+- First full build passed (run 50291350840): interface checks, layout tests,
+  installer and publish. `omni-latest` holds `Zephium.Omni_1.0.5_x64-setup.exe`.
+- Not yet installed and checked by hand on a real Windows machine.
+
 ## Branches and remotes
 
 - `omni` is the fork's working branch and its GitHub default branch.
