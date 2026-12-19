@@ -821,6 +821,17 @@ pub(crate) fn read_horizontal_tabs(store: &dyn zephium_core::ports::store::Store
     }
 }
 
+/// Zephium Omni: whether the page is set to reach the window's edges.
+pub(crate) fn read_page_edges(store: &dyn zephium_core::ports::store::Store) -> Option<bool> {
+    use zephium_core::ports::store::AppSettingReadback;
+
+    match store.app_setting_readback("ui.page-edges") {
+        AppSettingReadback::Value(value) => Some(value == "edge"),
+        AppSettingReadback::Missing => Some(false),
+        AppSettingReadback::Unavailable => None,
+    }
+}
+
 /// Candidates handed to ranking. Larger than what is shown, so recorded
 /// searches and already-open tabs can be filtered out without leaving the
 /// history section short.

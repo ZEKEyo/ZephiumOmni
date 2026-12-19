@@ -971,6 +971,9 @@ impl Shell {
         if key == "ui.tab-layout" {
             self.apply_tab_layout(value == "horizontal");
         }
+        if key == "ui.page-edges" {
+            self.apply_page_edges(value == "edge");
+        }
         if self.proxy.apply(&key, &value) {
             let server = self.proxy.server();
             let enabled = server.is_some();

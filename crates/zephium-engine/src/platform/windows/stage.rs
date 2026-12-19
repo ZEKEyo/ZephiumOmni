@@ -423,6 +423,45 @@ pub fn set_window_caption_offset(parent: isize, offset: f64, moving: bool) {
     }
 }
 
+/// Zephium Omni: pages drawn with square corners, for a window whose page
+/// reaches its edges.
+static SQUARE_PAGES: AtomicBool = AtomicBool::new(false);
+
+/// Zephium Omni: square or round the corners of a window's pages, and lay
+/// them out again so the change shows at once.
+pub fn set_square_pages(parent: isize, square: bool) {
+    if SQUARE_PAGES.swap(square, Ordering::AcqRel) == square {
+        return;
+    }
+    let stages = CAPTION_STAGES.with(|stages| {
+        let mut stages = stages.borrow_mut();
+        stages.retain(|(_, stage)| stage.strong_count() > 0);
+        stages
+            .iter()
+            .filter(|(owner, _)| *owner == parent)
+            .filter_map(|(_, stage)| stage.upgrade())
+            .collect::<Vec<_>>()
+    });
+    for stage in stages {
+        let changed = if let Ok(mut state) = stage.try_borrow_mut() {
+            state.revision = state.revision.wrapping_add(1);
+            let visible = state.visible.clone();
+            state.dirty.extend(visible);
+            for view in state.views.values() {
+                let mut applied = view.applied.get();
+                applied.rounded = None;
+                view.applied.set(applied);
+            }
+            true
+        } else {
+            false
+        };
+        if changed {
+            sync(&stage);
+        }
+    }
+}
+
 /// Retire window-local motion without touching child HWNDs during destruction.
 pub fn forget_window_caption_offset(parent: isize) {
     CAPTION_OFFSETS.with(|offsets| offsets.borrow_mut().remove(&parent));
@@ -1836,7 +1875,11 @@ fn sync(state: &Rc<RefCell<State>>) {
                     && view.presentation_permit.load(Ordering::Acquire);
                 let applied = view.applied.get();
                 let fullscreen = fullscreen == Some(id);
-                let radius = if fullscreen { 0 } else { radius };
+                let radius = if fullscreen || SQUARE_PAGES.load(Ordering::Acquire) {
+                    0
+                } else {
+                    radius
+                };
                 let mut delta = placement_delta(
                     applied,
                     show,

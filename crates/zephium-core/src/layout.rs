@@ -49,6 +49,19 @@ pub fn tab_strip_height(horizontal: bool) -> f64 {
     }
 }
 
+/// The gutter between the window's edges and what it holds.
+pub const PAGE_PADDING: f64 = 8.0;
+
+/// Zephium Omni: the gutter round the window, or none when the page is set
+/// to reach the window's edges.
+pub fn page_padding(edge: bool) -> f64 {
+    if edge {
+        0.0
+    } else {
+        PAGE_PADDING
+    }
+}
+
 /// The sidebar's admitted width range, spanning the compact rail through the
 /// widest expanded column.
 ///
@@ -287,6 +300,19 @@ mod tests {
         let with_page = compute(window, Mode::Sidebar, M, true).chrome;
         let without = compute(window, Mode::Sidebar, M, false).chrome;
         assert_eq!((with_page.x, with_page.y), (without.x, without.y));
+    }
+
+    #[test]
+    fn an_edge_page_fills_the_window_below_the_band() {
+        let m = Metrics {
+            padding: page_padding(true),
+            caption: tab_strip_height(true),
+            sidebar_hidden: true,
+            ..M
+        };
+        let l = compute(Size::new(1200.0, 800.0), Mode::Sidebar, m, true);
+        assert_eq!(l.content, Some(Rect::new(0.0, 82.0, 1200.0, 718.0)));
+        assert_eq!(page_padding(false), M.padding);
     }
 
     #[test]

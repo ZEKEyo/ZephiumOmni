@@ -16,6 +16,7 @@
     holdShown,
     isCompact,
     isHidden,
+    isOff,
     sidebarMode,
     sidebarResizeActive,
     sidebarResizeSettlement,
@@ -372,7 +373,9 @@
   $effect(() => {
     const edge = (event: Event) => {
       if (!(event instanceof CustomEvent) || typeof event.detail?.near !== "boolean") return;
-      atEdge = event.detail.near;
+      // Zephium Omni: switched off, the window's edge does not bring the
+      // column out; a tool or a question still does.
+      atEdge = event.detail.near && !isOff();
       overCard = event.detail.over === true;
       if (!away) return;
       if (atEdge) peek();
@@ -471,7 +474,7 @@
       // hidden Browse column has no visible marks to fly to or from.
       const hiddenSwitch =
         inWork !== settledInWork &&
-        sidebarMode() === "hidden" &&
+        (sidebarMode() === "hidden" || sidebarMode() === "off") &&
         !fullColumnShown() &&
         !navigating &&
         (!inWork || (away && !peeking));

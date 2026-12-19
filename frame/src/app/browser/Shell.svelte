@@ -256,6 +256,10 @@
   // the page through it.
   let tabsOnTop = $derived(preferences.value("ui.tab-layout") === "horizontal");
   let addressOnTop = $derived(tabsOnTop && !inWork);
+  // Zephium Omni: the page may reach the window's edges. Native drops the
+  // gutter round the window (layout::page_padding); the frame drops its own
+  // to match.
+  let edge = $derived(preferences.value("ui.page-edges") === "edge");
   let incognito = $derived(tabs.profile()?.kind === "incognito");
   // The column's body settles in only when the environment changes, never on launch.
   let modeSwitched = $state(false);
@@ -507,7 +511,8 @@
 <!-- The chrome view starts at the window's corner in every shape and draws
      the gutter itself, which stays a place to drag the window by. -->
 <div
-  class="shell flex h-screen w-screen p-2"
+  class="shell flex h-screen w-screen"
+  class:p-2={!edge}
   data-tauri-drag-region
   class:pb-0={inWork}
   data-caption={IS_WINDOWS || undefined}
@@ -671,7 +676,7 @@
         />{/key}
     {/if}
     {#if addressOnTop}
-      <div class="stage-toolbar" data-tauri-drag-region>
+      <div class="stage-toolbar" data-tauri-drag-region data-edge={edge || undefined}>
         <PageNavigation />
         <AddressField trailing={addressTrailing} />
       </div>
@@ -873,6 +878,18 @@
     align-items: flex-start;
     height: 42px;
     padding-inline-start: 8px;
+  }
+
+  /* At the window's edge the page meets the toolbar, so the field sits
+     centred in the row instead of keeping its gutter beneath. */
+  .stage-toolbar[data-edge] {
+    align-items: center;
+    padding-inline-end: 8px;
+  }
+
+  /* The window's edge leaves no gutter before the toolbar's first button. */
+  .stage-toolbar[data-edge] > :global(:first-child) {
+    margin-inline-start: 6px;
   }
 
   .stage-toolbar > :global(form) {

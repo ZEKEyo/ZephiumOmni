@@ -292,6 +292,26 @@ export const fields = {
       { value: "horizontal", label: m.pref_tabs_layout_above },
     ],
   },
+  "tabs.page-edges": {
+    section: "tabs",
+    label: m.pref_page_edges,
+    description: m.pref_page_edges_help,
+    initial: "framed",
+    options: [
+      { value: "framed", label: m.pref_page_edges_framed },
+      { value: "edge", label: m.pref_page_edges_edge },
+    ],
+  },
+  "tabs.window-controls": {
+    section: "tabs",
+    label: m.pref_window_controls,
+    description: m.pref_window_controls_help,
+    initial: "hover",
+    options: [
+      { value: "hover", label: m.pref_window_controls_hover },
+      { value: "always", label: m.pref_window_controls_always },
+    ],
+  },
   "tabs.new-position": {
     section: "tabs",
     label: m.pref_tabs_new_position,

@@ -42,7 +42,7 @@
   // the page's slide short.
   $effect(() => {
     const mode = preferences.value("sidebar.mode");
-    if (mode === "default" || mode === "compact" || mode === "hidden")
+    if (mode === "default" || mode === "compact" || mode === "hidden" || mode === "off")
       untrack(() => sidebar.adoptMode(mode));
   });
 

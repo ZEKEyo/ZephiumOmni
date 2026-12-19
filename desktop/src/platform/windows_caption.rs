@@ -81,6 +81,8 @@ struct State {
     edge: HWND,
     buttons: [HWND; 3],
     expanded: bool,
+    // Zephium Omni: the person asked for the controls to stay out.
+    pinned: bool,
     suppressed: bool,
     suppressions: u8,
     reveal_armed: bool,
@@ -201,6 +203,7 @@ pub fn install(window: &WebviewWindow) -> bool {
             edge,
             buttons,
             expanded: false,
+            pinned: crate::app_setting("ui.window-controls").as_deref() == Some("always"),
             suppressed: false,
             suppressions: 0,
             reveal_armed: false,
@@ -307,6 +310,24 @@ pub fn set_page_left(window: &WebviewWindow, page_left: Option<f64>) {
             if (*state).page_left != page_left {
                 (*state).page_left = page_left;
                 layout(state);
+            }
+        }
+    }
+}
+
+/// Zephium Omni: keeps the controls out for good, or lets them wait for the
+/// pointer again. Runs on the window's UI thread.
+pub fn set_pinned(window: &WebviewWindow, pinned: bool) {
+    // SAFETY: see `state_of`.
+    unsafe {
+        if let Some(state) = state_of(window) {
+            if (*state).pinned != pinned {
+                (*state).pinned = pinned;
+                if pinned {
+                    layout(state);
+                } else {
+                    transition(state, false);
+                }
             }
         }
     }
@@ -506,6 +527,15 @@ unsafe fn layout(p: *mut State) {
         stop_motion(p);
         let _ = KillTimer(Some((*p).strip), HIDE);
         announce(p, false, 0);
+    }
+    // Zephium Omni: pinned controls are out whenever they can be shown, at
+    // once and without the reveal's dwell.
+    if show && (*p).pinned && !(*p).expanded {
+        (*p).expanded = true;
+        (*p).opacity = 255;
+        cancel_reveal(p);
+        stop_motion(p);
+        announce(p, true, 0);
     }
     let progress = f64::from((*p).opacity) / 255.0;
     let displacement = (height as f64 * progress).round() as i32;
@@ -729,6 +759,10 @@ unsafe fn transition(p: *mut State, expanded: bool) {
     transition_in(p, expanded, animates());
 }
 unsafe fn transition_in(p: *mut State, expanded: bool, animate: bool) {
+    // Zephium Omni: pinned controls never go away while they can be shown.
+    if (*p).pinned && !expanded && !(*p).changing_state && !(*p).suppressed {
+        return;
+    }
     let target = if expanded { 255 } else { 0 };
     if (*p).expanded == expanded {
         if !animate && (*p).opacity != target {

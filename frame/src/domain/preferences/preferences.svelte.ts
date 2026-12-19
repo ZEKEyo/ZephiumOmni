@@ -71,6 +71,10 @@ const defaults = {
   "work.favourite-models": "",
   "zoom.default": "100",
   "privacy.smartscreen": "true",
+  // Zephium Omni
+  "ui.page-edges": "framed",
+  "ui.window-controls": "hover",
+  "ui.bookmarks-bar": "false",
 } as const;
 export type PreferenceKey = keyof typeof defaults;
 // WebKitGTK admits 32 requests per context; lazy modules must not lose that race.

@@ -7779,6 +7779,15 @@ fn finish_browser_setup(
             if let Some(value) = id.strip_prefix("preference.ui.material=") {
                 apply_native_material(&emit_handle, value);
             }
+            #[cfg(target_os = "windows")]
+            if let Some(window) = emit_handle.get_webview_window(MAIN_LABEL) {
+                if let Some(value) = id.strip_prefix("preference.ui.window-controls=") {
+                    platform::imp::set_caption_pinned(&window, value == "always");
+                }
+                if let Some(value) = id.strip_prefix("preference.ui.page-edges=") {
+                    platform::imp::set_square_pages(&window, value == "edge");
+                }
+            }
             if let Some((key, value)) = id
                 .strip_prefix("preference.")
                 .and_then(|rest| rest.split_once('='))

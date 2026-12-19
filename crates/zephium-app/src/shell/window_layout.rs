@@ -29,6 +29,22 @@ impl Shell {
         }
     }
 
+    /// Zephium Omni: with `edge`, the page reaches the window's sides and
+    /// bottom, and the band above it, instead of keeping the gutter.
+    pub(super) fn apply_page_edges(&mut self, edge: bool) {
+        let padding = layout::page_padding(edge);
+        if self.pending_metrics.padding == padding {
+            return;
+        }
+        self.pending_metrics.padding = padding;
+        if let Some(window) = self.windows.focused_mut() {
+            window.metrics.padding = padding;
+            self.drop_divider();
+            self.refresh_sidebar_peek();
+            let _ = self.relayout();
+        }
+    }
+
     pub(super) fn project_tab_layout(&self) {
         // Match the native page inset even if the frame's independent settings read times out.
         let tab_layout = if self.pending_metrics.caption > 0.0 {

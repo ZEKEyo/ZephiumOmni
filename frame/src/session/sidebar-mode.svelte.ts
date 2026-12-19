@@ -3,8 +3,9 @@ import { settle } from "$domain/operations";
 import { observe } from "$shared/lib/observe";
 
 /** Compact is the rail that Work, Tasks and tools put the column into; the
- *  shape a person picks is expanded or hidden. */
-export type SidebarMode = "default" | "compact" | "hidden";
+ *  shape a person picks is expanded or hidden. Zephium Omni adds off: put
+ *  away like hidden, but the window's edge never brings it out. */
+export type SidebarMode = "default" | "compact" | "hidden" | "off";
 
 /** What the toggle puts the column into. */
 const PUT_AWAY: SidebarMode = "hidden";
@@ -42,7 +43,10 @@ export const sidebarResizeSettlement = () => resizeSettlement;
 
 export const sidebarMode = () => mode;
 export const isCompact = () => mode === "compact";
-export const isHidden = () => mode === "hidden" && !held && !fullColumnShown();
+export const isHidden = () => (mode === "hidden" || mode === "off") && !held && !fullColumnShown();
+/** Zephium Omni: the column is switched off, so only a tool or a question
+ *  brings its card out, never the pointer at the window's edge. */
+export const isOff = () => mode === "off";
 
 let fullColumnHolds = $state(0);
 export const fullColumnShown = () => fullColumnHolds > 0;
@@ -53,7 +57,7 @@ let held = $state.raw(false);
 export function holdShown(value: boolean) {
   if (value === held) return;
   held = value;
-  if (mode === "hidden") publish(true);
+  if (mode === "hidden" || mode === "off") publish(true);
 }
 export const expanded = () => expandedWidth;
 /** The gap between the rail and a tool's panel beside it. */
@@ -201,7 +205,7 @@ function hideFromDrag(width: number) {
   drag = null;
   expandedWidth = clampExpanded(width);
   resizeSettlement++;
-  if (mode === "hidden") publish();
+  if (mode === "hidden" || mode === "off") publish();
   else setMode("hidden");
 }
 
@@ -360,7 +364,7 @@ export async function init(): Promise<void> {
       expandedWidth = restored;
       persistedWidth = restored;
     }
-    if (stored === "compact" || stored === "hidden") {
+    if (stored === "compact" || stored === "hidden" || stored === "off") {
       mode = chosen(stored);
       desiredMode = mode;
     }

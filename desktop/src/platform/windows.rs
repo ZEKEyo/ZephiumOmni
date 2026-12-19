@@ -155,6 +155,10 @@ pub fn init(
     if !menus::install(window) {
         crate::write_diagnostic(format_args!("chrome: using system menu rendering"));
     }
+    // Zephium Omni: a page set to reach the window's edges starts square.
+    if crate::app_setting("ui.page-edges").as_deref() == Some("edge") {
+        set_square_pages(window, true);
+    }
     if caption::install(window) {
         bridge_caption_keys(window);
     } else {
@@ -550,6 +554,21 @@ impl From<windows::core::Error> for StartupFailure {
 /// Keeps the window's own caption out of a page that fills the screen.
 pub fn set_caption_suppressed(window: &WebviewWindow, suppressed: bool) {
     caption::set_suppressed(window, caption::Suppression::Content, suppressed);
+}
+
+/// Zephium Omni: the window's own buttons stay out, or wait for the pointer.
+pub fn set_caption_pinned(window: &WebviewWindow, pinned: bool) {
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || caption::set_pinned(&target, pinned));
+}
+
+/// Zephium Omni: square page corners when the page reaches the window's edges.
+pub fn set_square_pages(window: &WebviewWindow, square: bool) {
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    let parent = hwnd.0 as isize;
+    let _ = window.run_on_main_thread(move || zephium_engine::set_square_pages(parent, square));
 }
 
 /// Keeps the caption out of a window the person made fullscreen themselves.

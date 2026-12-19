@@ -3,10 +3,16 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
+  import { IS_WINDOWS } from "$shared/platform";
 </script>
 
 <SettingsGroup title={m.settings_appearance()}>
   <PreferenceSelect id="tabs.layout" preference="ui.tab-layout" />
+  <PreferenceSelect id="tabs.page-edges" preference="ui.page-edges" />
+  {#if IS_WINDOWS}<PreferenceSelect
+      id="tabs.window-controls"
+      preference="ui.window-controls"
+    />{/if}
 </SettingsGroup>
 <SettingsGroup title={m.tabs_group_opening()}
   ><PreferenceSelect id="tabs.new-position" preference="tabs.new-position" /><PreferenceSelect

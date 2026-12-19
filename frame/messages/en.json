@@ -4032,5 +4032,14 @@
   "mini_open_in_main_hint": "Move this page into Zephium as a tab",
   "mini_choose_space": "Choose a space",
   "command_mini_open_in_main": "Open mini window in Zephium",
-  "command_mini_keep_on_top": "Keep mini window on top"
+  "command_mini_keep_on_top": "Keep mini window on top",
+  "settings_sidebar_off": "Off",
+  "pref_page_edges": "Page edges",
+  "pref_page_edges_help": "Let web pages fill the window right to its edges, with no gap or rounded corners around them.",
+  "pref_page_edges_framed": "Gap around the page",
+  "pref_page_edges_edge": "Edge to edge",
+  "pref_window_controls": "Window buttons",
+  "pref_window_controls_help": "Keep minimize, maximize and close in the top right corner, or show them only when the pointer is there.",
+  "pref_window_controls_hover": "Show on hover",
+  "pref_window_controls_always": "Always show"
 }

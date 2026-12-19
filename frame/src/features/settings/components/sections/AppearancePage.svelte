@@ -168,6 +168,7 @@
         IS_WINDOWS
           ? { value: "compact", label: m.settings_compact() }
           : { value: "hidden", label: m.settings_hidden() },
+        { value: "off", label: m.settings_sidebar_off() },
       ]}
       onchange={(v) => void preferences.set("sidebar.mode", v)}
     />

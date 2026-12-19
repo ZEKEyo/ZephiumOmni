@@ -70,6 +70,10 @@ pub const KEYS: &[&str] = &[
     "work.favourite-models",
     "zoom.default",
     "privacy.smartscreen",
+    // Zephium Omni: Chrome/Firefox-style layout options.
+    "ui.page-edges",
+    "ui.window-controls",
+    "ui.bookmarks-bar",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -207,7 +211,11 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "search.custom-url" => value.is_empty() || crate::search::valid_template(value),
         "search.engine" => crate::search::SearchEngine::from_id(value).is_some(),
         "appearance" => matches!(value, "system" | "light" | "dark"),
-        "sidebar.mode" => matches!(value, "default" | "compact" | "hidden"),
+        "sidebar.mode" => matches!(value, "default" | "compact" | "hidden" | "off"),
+        // Zephium Omni: the page reaches the window's edges, or keeps the gutter.
+        "ui.page-edges" => matches!(value, "framed" | "edge"),
+        // Zephium Omni: the window's own buttons wait for the pointer, or stay.
+        "ui.window-controls" => matches!(value, "hover" | "always"),
         "sidebar.width" => value
             .parse::<u16>()
             .is_ok_and(|width| (180..=460).contains(&width) && value == width.to_string()),
@@ -345,6 +353,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "performance.sleep"
         | "updates.auto-check"
         | "privacy.smartscreen"
+        | "ui.bookmarks-bar"
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }
@@ -518,6 +527,12 @@ mod tests {
         assert!(!value_allowed("tabs.startup", "pagez"));
         assert!(value_allowed("ui.text-size", "large"));
         assert!(value_allowed("ui.tab-layout", "horizontal"));
+        assert!(value_allowed("sidebar.mode", "off"));
+        assert!(value_allowed("ui.page-edges", "edge"));
+        assert!(value_allowed("ui.page-edges", "framed"));
+        assert!(value_allowed("ui.window-controls", "always"));
+        assert!(value_allowed("ui.window-controls", "hover"));
+        assert!(value_allowed("ui.bookmarks-bar", "true"));
         assert!(value_allowed("onboarding", "done"));
         for key in ["ai.enabled", "work.enabled", "work.screenshots"] {
             assert!(KEYS.contains(&key));
@@ -540,6 +555,10 @@ mod tests {
             ("tabs.new-position", "start"),
             ("tabs.switch-to-open", "maybe"),
             ("ui.tab-layout", "diagonal"),
+            ("sidebar.mode", "gone"),
+            ("ui.page-edges", "none"),
+            ("ui.window-controls", "never"),
+            ("ui.bookmarks-bar", "yes"),
             ("onboarding", "skipped"),
         ] {
             assert!(!value_allowed(key, value));

@@ -26,6 +26,11 @@ impl Shell {
                 self.apply_tab_layout(horizontal);
             }
         }
+        if !self.bootstrapped {
+            if let Some(edge) = crate::store_reads::read_page_edges(&*self.store) {
+                self.apply_page_edges(edge);
+            }
+        }
         self.project_tab_layout();
         if self.tab_layout_pending {
             if let Some(reads) = &self.store_reads {
