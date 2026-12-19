@@ -5846,8 +5846,6 @@ fn build_extension_button_menu(
     Ok(menu)
 }
 
-/// The menu of an extension's toolbar button, pinned or in the tray, where
-/// the engine lists none of the extension's own items (Windows).
 /// Zephium Omni: what a toolbar menu's row relays, followed by the row's id.
 const TOOLBAR_MENU_COMMAND: &str = "toolbar.menu=";
 const TOOLBAR_MENU_ROWS: usize = 64;
@@ -5939,6 +5937,8 @@ fn toolbar_menu_popup(
     caller.popup_menu_at(&menu, anchor).is_ok()
 }
 
+/// The menu of an extension's toolbar button, pinned or in the tray, where
+/// the engine lists none of the extension's own items (Windows).
 #[tauri::command]
 #[specta::specta]
 fn extension_button_menu_popup(
