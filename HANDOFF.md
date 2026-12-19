@@ -7,9 +7,10 @@ not affiliated with the Zephium project.
 
 ## Status (2026-12-19)
 
-- First full build passed (run 50291350840): interface checks, layout tests,
-  installer and publish. `omni-latest` holds `Zephium.Omni_1.0.5_x64-setup.exe`.
-- Not yet installed and checked by hand on a real Windows machine.
+- Builds publish to `omni-latest` on every push. Run 50479005783 (edge-to-edge,
+  sidebar off, pinned window buttons) passed.
+- Next push adds the toolbar buttons, bookmarks bar and Classic browser switch.
+- Nothing is checked by hand on a real Windows machine yet.
 
 ## Branches and remotes
 
@@ -37,6 +38,20 @@ not affiliated with the Zephium project.
   it as the `omni-latest` release. Upstream workflows are disabled in the
   fork.
 - English setting labels mention the address bar.
+- Settings → Tabs: Page edges (`ui.page-edges`, native drops the window
+  padding and squares page corners), Bookmarks bar (`ui.bookmarks-bar`,
+  native adds `layout::BOOKMARKS_BAR_HEIGHT` to the band), Window buttons
+  (`ui.window-controls`, pins the Windows caption).
+- Settings → Appearance → Sidebar → Off (`sidebar.mode=off`): hidden, and the
+  window's edge never brings it out.
+- Settings → General → Classic browser: one switch writing all of the above
+  plus turning Work, AI, Notes, Tasks and Time off (`ClassicPreset.svelte`).
+- Toolbar end (`app/browser/ToolbarActions.svelte`): pinned extensions,
+  a puzzle menu and the profile menu. Toolbar menus are native
+  (`toolbar_menu_popup`, relayed as `toolbar.menu=<id>`), because pages are
+  native views above the frame and would hide HTML menus.
+- The `bindings` workflow job regenerates the IPC bindings on Windows and
+  uploads them; compare them when a command is added by hand.
 
 ## Use it
 
@@ -65,6 +80,8 @@ upstream changes the tab strip, re-check `Shell.svelte` and `layout.rs`.
 - Only Windows is built. The native layout has not been checked on macOS.
 - Page permission prompts still appear in the sidebar; with the sidebar put
   away they show when it slides out.
+- The address field's own tray (site info, blocker) still drops an HTML
+  panel, which falls behind the page with tabs on top.
 - The sidebar head keeps its own back/forward/reload while it is visible.
 - Upstream policy checks (`cargo xtask`, `cargo deny`, nextest matrix) are not
   run by the fork's workflow.

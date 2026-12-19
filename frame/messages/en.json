@@ -4049,5 +4049,8 @@
   "bookmarks_untitled_folder": "Folder",
   "bookmarks_empty_folder": "(empty)",
   "pref_bookmarks_bar": "Bookmarks bar",
-  "pref_bookmarks_bar_help": "Show your bookmarks in a row under the address bar. Needs tabs above the page."
+  "pref_bookmarks_bar_help": "Show your bookmarks in a row under the address bar. Needs tabs above the page.",
+  "settings_classic_group": "Browser style",
+  "settings_classic": "Classic browser",
+  "settings_classic_desc": "Look and work like Chrome or Firefox: tabs and the address bar on top, a bookmarks bar, no sidebar, pages edge to edge, and Work, AI, Notes, Tasks and Time turned off. Turn it off to go back to Zephium's own layout."
 }

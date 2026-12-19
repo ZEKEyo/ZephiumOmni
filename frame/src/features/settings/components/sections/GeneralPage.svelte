@@ -9,6 +9,7 @@
   import StartupPages from "../StartupPages.svelte";
   import HomePageRow from "../HomePageRow.svelte";
   import ProxyRows from "../ProxyRows.svelte";
+  import ClassicPreset from "../ClassicPreset.svelte";
   import { preferences } from "$domain/preferences";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import Button from "$shared/ui/Button";
@@ -56,6 +57,7 @@
       onclick={() => void defaultBrowser.request()}>{m.general_default_action()}</Button
     >{/if}
 </div>
+<SettingsGroup title={m.settings_classic_group()}><ClassicPreset /></SettingsGroup>
 <SettingsGroup title={m.general_startup_title()}
   ><LoginItemRow /><PreferenceSelect
     id="general.startup"

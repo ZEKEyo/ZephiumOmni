@@ -62,6 +62,12 @@ export const fields = {
     description: m.settings_color_scheme_desc,
     initial: "system",
   },
+  "general.classic": {
+    section: "general",
+    label: m.settings_classic,
+    description: m.settings_classic_desc,
+    initial: false,
+  },
   "appearance.sidebar": {
     section: "appearance",
     label: m.settings_sidebar,
