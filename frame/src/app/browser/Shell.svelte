@@ -14,6 +14,8 @@
   import { newTabImage } from "$session/newtab-background.svelte";
   import SkyLight from "./SkyLight.svelte";
   import PageNavigation from "./PageNavigation.svelte";
+  import ToolbarActions from "./ToolbarActions.svelte";
+  import { chooseToolbarRow } from "$session/toolbar-menu";
   import RenderBoundary from "$shared/ui/RenderBoundary";
   import { loadClearSiteData, loadSettings } from "$features/settings";
   import { EssentialTile } from "$features/essentials";
@@ -60,7 +62,7 @@
   import { loadLibraryPage } from "$features/library";
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
-  import { bookmarkReveal } from "$features/bookmarks";
+  import { BookmarksBar, bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
   import { loadFocusCover, loadTimePage } from "$features/time";
   import { focus } from "$domain/time";
@@ -260,6 +262,8 @@
   // gutter round the window (layout::page_padding); the frame drops its own
   // to match.
   let edge = $derived(preferences.value("ui.page-edges") === "edge");
+  // Native reserves its row (layout::BOOKMARKS_BAR_HEIGHT) only under the toolbar.
+  let bookmarksBar = $derived(addressOnTop && preferences.value("ui.bookmarks-bar") === "true");
   let incognito = $derived(tabs.profile()?.kind === "incognito");
   // The column's body settles in only when the environment changes, never on launch.
   let modeSwitched = $state(false);
@@ -375,6 +379,7 @@
     if (command.seq === 0 || command.seq === handledCommand) return;
     handledCommand = command.seq;
     untrack(() => {
+      if (chooseToolbarRow(command.id)) return;
       if (command.id === "split.choose") chooseSplit();
       if (command.id === "tab.copyLink") void tabs.copyMenuTargetLink().then(linkCopied);
       if (command.id === "page.copyLink") void tabs.copyActiveLink().then(linkCopied);
@@ -679,8 +684,10 @@
       <div class="stage-toolbar" data-tauri-drag-region data-edge={edge || undefined}>
         <PageNavigation />
         <AddressField trailing={addressTrailing} />
+        <ToolbarActions />
       </div>
     {/if}
+    {#if bookmarksBar}<BookmarksBar />{/if}
     {#if browserPage.navigationFailed()}<div class="navigation-error" role="alert">
         {m.browser_nav_failed()}
       </div>{/if}

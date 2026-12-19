@@ -821,6 +821,16 @@ pub(crate) fn read_horizontal_tabs(store: &dyn zephium_core::ports::store::Store
     }
 }
 
+/// Zephium Omni: whether the bookmarks bar is shown; unreadable, it is not.
+pub(crate) fn read_bookmarks_bar(store: &dyn zephium_core::ports::store::Store) -> bool {
+    use zephium_core::ports::store::AppSettingReadback;
+
+    matches!(
+        store.app_setting_readback("ui.bookmarks-bar"),
+        AppSettingReadback::Value(value) if value == "true"
+    )
+}
+
 /// Zephium Omni: whether the page is set to reach the window's edges.
 pub(crate) fn read_page_edges(store: &dyn zephium_core::ports::store::Store) -> Option<bool> {
     use zephium_core::ports::store::AppSettingReadback;

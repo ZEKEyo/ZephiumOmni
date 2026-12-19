@@ -261,6 +261,8 @@ pub struct Shell {
     pending_size: Size,
     pending_metrics: layout::Metrics,
     tab_layout_pending: bool,
+    /// Zephium Omni: whether the bookmarks bar hangs under the toolbar.
+    bookmarks_bar: bool,
     favicons: FaviconState,
     history: history::HistoryState,
     bookmarks: bookmarks::BookmarkState,
@@ -538,6 +540,7 @@ impl Shell {
             pending_size: Size::default(),
             pending_metrics: layout::Metrics::default(),
             tab_layout_pending: true,
+            bookmarks_bar: false,
             favicons: FaviconState::default(),
             history: history::HistoryState::default(),
             bookmarks: bookmarks::BookmarkState::default(),

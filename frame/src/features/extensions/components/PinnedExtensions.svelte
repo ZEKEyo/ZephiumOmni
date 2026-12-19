@@ -9,6 +9,10 @@
   import { openButtonMenu } from "../lib/button-menu";
   import { pinnedButtonAnchor } from "../lib/button-anchor";
 
+  /** Zephium Omni: in the toolbar the buttons are always in view, as in
+   *  Chrome and Firefox, instead of waiting for the pointer in the column. */
+  let { toolbar = false }: { toolbar?: boolean } = $props();
+
   let profileId = $derived(tabs.profile()?.id ?? null);
   let tabId = $derived(tabs.activeId());
   let pinned = $derived(
@@ -16,7 +20,7 @@
       .activeActions(profileId, tabId)
       .filter((action) => webext.byInstall(action.runtime.install_id)?.pinned),
   );
-  let scrollable = $derived(pinned.length > 3);
+  let scrollable = $derived(!toolbar && pinned.length > 3);
 
   function scrollWithWheel(row: HTMLDivElement) {
     return on(
@@ -74,6 +78,7 @@
   <div
     class="pins"
     data-pins-overflow={scrollable ? "" : undefined}
+    data-toolbar={toolbar || undefined}
     role="group"
     aria-label={m.webext_page_title()}
     {@attach scrollable ? scrollWithWheel : undefined}
@@ -134,7 +139,8 @@
     display: none;
   }
 
-  .pins:focus-within {
+  .pins:focus-within,
+  .pins[data-toolbar] {
     opacity: 1;
   }
 

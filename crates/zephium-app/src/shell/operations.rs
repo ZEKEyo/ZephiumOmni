@@ -971,6 +971,9 @@ impl Shell {
         if key == "ui.tab-layout" {
             self.apply_tab_layout(value == "horizontal");
         }
+        if key == "ui.bookmarks-bar" {
+            self.apply_bookmarks_bar(value == "true");
+        }
         if key == "ui.page-edges" {
             self.apply_page_edges(value == "edge");
         }

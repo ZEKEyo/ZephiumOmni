@@ -4041,5 +4041,13 @@
   "pref_window_controls": "Window buttons",
   "pref_window_controls_help": "Keep minimize, maximize and close in the top right corner, or show them only when the pointer is there.",
   "pref_window_controls_hover": "Show on hover",
-  "pref_window_controls_always": "Always show"
+  "pref_window_controls_always": "Always show",
+  "toolbar_menu": "Menu",
+  "bookmarks_bar": "Bookmarks bar",
+  "bookmarks_bar_more": "More bookmarks",
+  "bookmarks_bar_hint": "For quick access, bookmark pages with Ctrl+D. They show up here.",
+  "bookmarks_untitled_folder": "Folder",
+  "bookmarks_empty_folder": "(empty)",
+  "pref_bookmarks_bar": "Bookmarks bar",
+  "pref_bookmarks_bar_help": "Show your bookmarks in a row under the address bar. Needs tabs above the page."
 }

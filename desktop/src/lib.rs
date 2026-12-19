@@ -2110,6 +2110,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             extension_action_invoke,
             extension_action_menu,
             extension_button_menu_popup,
+            toolbar_menu_popup,
             webext::web_extension_prepare,
             webext::web_extension_store_button,
             webext::web_extension_confirm,
@@ -4344,6 +4345,7 @@ fn execute_command_or(
         PROTECTION_SITE_COMMAND | PROTECTION_HIDE_COMMAND | PAGE_CLEAR_SITE_DATA_COMMAND
     ) || id.starts_with(EXTENSION_ACTION_COMMAND)
         || id.starts_with(EXTENSION_MENU_COMMAND)
+        || id.starts_with(TOOLBAR_MENU_COMMAND)
     {
         return if try_emit_to_privileged(app, MAIN_LABEL, EVENT_UI, &id) {
             accepted_ui_operation()
@@ -5846,6 +5848,97 @@ fn build_extension_button_menu(
 
 /// The menu of an extension's toolbar button, pinned or in the tray, where
 /// the engine lists none of the extension's own items (Windows).
+/// Zephium Omni: what a toolbar menu's row relays, followed by the row's id.
+const TOOLBAR_MENU_COMMAND: &str = "toolbar.menu=";
+const TOOLBAR_MENU_ROWS: usize = 64;
+
+/// A row's relayed id: short, and only letters, digits, dots and dashes, so
+/// it can never name another command.
+fn toolbar_menu_id(id: &str) -> Option<String> {
+    (!id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-')))
+    .then(|| format!("{TOOLBAR_MENU_COMMAND}{id}"))
+}
+
+/// The rows the toolbar asked for. A row without an id is a rule, drawn only
+/// between rows; a row with an id that is not one is left out.
+fn build_toolbar_menu(
+    handle: &tauri::AppHandle,
+    entries: &[SidebarMenuExtension],
+) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{IconMenuItemBuilder, Menu, PredefinedMenuItem};
+    let menu = Menu::new(handle)?;
+    let mut drawn = false;
+    let mut rule = false;
+    for entry in entries.iter().take(TOOLBAR_MENU_ROWS) {
+        if entry.id.is_empty() {
+            rule = drawn;
+            continue;
+        }
+        let Some(id) = toolbar_menu_id(&entry.id) else {
+            continue;
+        };
+        if rule {
+            menu.append(&PredefinedMenuItem::separator(handle)?)?;
+            rule = false;
+        }
+        let builder = IconMenuItemBuilder::with_id(id, extension_menu_label(&entry.label))
+            .enabled(entry.enabled);
+        let item = match extension_menu_icon(entry.icon.as_deref()) {
+            Some(rgba) => builder
+                .icon(tauri::image::Image::new_owned(rgba, 32, 32))
+                .build(handle)?,
+            None => builder.build(handle)?,
+        };
+        menu.append(&item)?;
+        drawn = true;
+    }
+    Ok(menu)
+}
+
+/// Zephium Omni: a menu the toolbar fills, under the button that opened it.
+/// Native draws the rows and relays the one chosen; the frame holds what it means.
+#[tauri::command]
+#[specta::specta]
+fn toolbar_menu_popup(
+    caller: WebviewWindow,
+    app: tauri::AppHandle,
+    entries: Vec<SidebarMenuExtension>,
+    x: f64,
+    y: f64,
+) -> bool {
+    if !authorize(&caller, CallerPolicy::Main, "toolbar_menu_popup")
+        || entries.is_empty()
+        || entries.len() > TOOLBAR_MENU_ROWS
+    {
+        return false;
+    }
+    let Ok(inner_size) = caller.inner_size() else {
+        return false;
+    };
+    let Ok(scale_factor) = caller.scale_factor() else {
+        return false;
+    };
+    if !scale_factor.is_finite() || scale_factor <= 0.0 {
+        return false;
+    }
+    let Some(anchor) = menu_popup_anchor(
+        x,
+        y,
+        f64::from(inner_size.width) / scale_factor,
+        f64::from(inner_size.height) / scale_factor,
+    ) else {
+        return false;
+    };
+    let Ok(menu) = build_toolbar_menu(&app, &entries) else {
+        return false;
+    };
+    caller.popup_menu_at(&menu, anchor).is_ok()
+}
+
 #[tauri::command]
 #[specta::specta]
 fn extension_button_menu_popup(
@@ -9592,6 +9685,18 @@ mod tests {
             })
             .expect("extension menu relay");
         assert!(relay.contains("id.starts_with(EXTENSION_MENU_COMMAND)"));
+    }
+
+    #[test]
+    fn toolbar_menu_ids_name_only_their_own_rows() {
+        assert_eq!(
+            super::toolbar_menu_id("3.12").as_deref(),
+            Some("toolbar.menu=3.12")
+        );
+        let long = "1".repeat(65);
+        for id in ["", "a=b", "tab.close;x", "a b", "é", long.as_str()] {
+            assert_eq!(super::toolbar_menu_id(id), None, "{id:?}");
+        }
     }
 
     #[test]

@@ -40,13 +40,27 @@ pub const TAB_ROW_HEIGHT: f64 = 40.0;
 /// and the address field (34px) with one gutter beneath it.
 pub const TOOLBAR_HEIGHT: f64 = 42.0;
 
+/// Zephium Omni: the bookmarks bar under the toolbar, when it is shown.
+pub const BOOKMARKS_BAR_HEIGHT: f64 = 32.0;
+
 /// The band above the page when tabs sit on top: the tab row, then the toolbar.
 pub fn tab_strip_height(horizontal: bool) -> f64 {
-    if horizontal {
-        TAB_ROW_HEIGHT + TOOLBAR_HEIGHT
+    band_height(horizontal, false)
+}
+
+/// Zephium Omni: the band above the page, with the bookmarks bar under the
+/// toolbar when it is shown. Without tabs on top there is no toolbar to hang
+/// it from, so the bar shows only with them.
+pub fn band_height(horizontal: bool, bookmarks_bar: bool) -> f64 {
+    if !horizontal {
+        return 0.0;
+    }
+    let bar = if bookmarks_bar {
+        BOOKMARKS_BAR_HEIGHT
     } else {
         0.0
-    }
+    };
+    TAB_ROW_HEIGHT + TOOLBAR_HEIGHT + bar
 }
 
 /// The gutter between the window's edges and what it holds.
@@ -313,6 +327,13 @@ mod tests {
         let l = compute(Size::new(1200.0, 800.0), Mode::Sidebar, m, true);
         assert_eq!(l.content, Some(Rect::new(0.0, 82.0, 1200.0, 718.0)));
         assert_eq!(page_padding(false), M.padding);
+    }
+
+    #[test]
+    fn the_bookmarks_bar_hangs_only_from_a_toolbar() {
+        assert_eq!(band_height(true, true), 40.0 + 42.0 + 32.0);
+        assert_eq!(band_height(true, false), tab_strip_height(true));
+        assert_eq!(band_height(false, true), 0.0);
     }
 
     #[test]

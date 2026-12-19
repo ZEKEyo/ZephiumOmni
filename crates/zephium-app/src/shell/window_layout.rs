@@ -17,7 +17,24 @@ pub(super) struct GrabbedDivider {
 impl Shell {
     pub(super) fn apply_tab_layout(&mut self, horizontal: bool) {
         self.tab_layout_pending = false;
-        let height = layout::tab_strip_height(horizontal);
+        let height = layout::band_height(horizontal, self.bookmarks_bar);
+        if self.pending_metrics.caption == height {
+            return;
+        }
+        self.pending_metrics.caption = height;
+        if let Some(window) = self.windows.focused_mut() {
+            window.metrics.caption = height;
+            self.drop_divider();
+            let _ = self.relayout();
+        }
+    }
+
+    /// Zephium Omni: the bookmarks bar shows under the toolbar, or goes. With
+    /// tabs in the sidebar there is no toolbar, and nothing to change.
+    pub(super) fn apply_bookmarks_bar(&mut self, shown: bool) {
+        self.bookmarks_bar = shown;
+        let horizontal = self.pending_metrics.caption > 0.0;
+        let height = layout::band_height(horizontal, shown);
         if self.pending_metrics.caption == height {
             return;
         }

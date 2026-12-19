@@ -302,6 +302,12 @@ export const fields = {
       { value: "edge", label: m.pref_page_edges_edge },
     ],
   },
+  "tabs.bookmarks-bar": {
+    section: "tabs",
+    label: m.pref_bookmarks_bar,
+    description: m.pref_bookmarks_bar_help,
+    initial: false,
+  },
   "tabs.window-controls": {
     section: "tabs",
     label: m.pref_window_controls,

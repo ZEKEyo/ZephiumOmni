@@ -323,6 +323,11 @@ export const commands = {
 	 */
 	extensionButtonMenuPopup: (installId: string, entries: ExtensionButtonMenuEntry[], x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("extension_button_menu_popup", { installId, entries, x, y }),
 	/**
+	 *  Zephium Omni: a menu the toolbar fills, under the button that opened it.
+	 *  Native draws the rows and relays the one chosen; the frame holds what it means.
+	 */
+	toolbarMenuPopup: (entries: SidebarMenuExtension[], x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("toolbar_menu_popup", { entries, x, y }),
+	/**
 	 *  Downloads and verifies the extension on the active store page, and
 	 *  returns what the user is asked to approve.
 	 */

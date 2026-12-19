@@ -19,6 +19,11 @@ impl Shell {
         if !self.reconcile_runtime_restart_requirement() {
             self.project_runtime_status();
         }
+        // Zephium Omni: the bookmarks bar is part of the band the tab layout
+        // reserves, so it is known first.
+        if !self.bootstrapped {
+            self.bookmarks_bar = crate::store_reads::read_bookmarks_bar(&*self.store);
+        }
         // Read after startup admission but before the first window uses its insets.
         // Subsequent retries run on the store worker.
         if self.tab_layout_pending && !self.bootstrapped {
