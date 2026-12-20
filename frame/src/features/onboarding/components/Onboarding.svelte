@@ -103,8 +103,8 @@
     if (!revealed || !air) return;
     return untrack(() => {
       if (phase !== "waiting" || !air) return;
+      // Zephium Omni: the name forms in silence; the intro sound is not played.
       phase = "forming";
-      void commands.onboardingPlayIntro().catch(() => {});
       if (reducedMotion()) {
         phase = "still";
         return;

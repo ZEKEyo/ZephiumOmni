@@ -187,14 +187,14 @@ test("the first run, from the name in the air to the browser", { timeout: 180_00
   // Drawn before native is told it may show the window, and told once.
   await expect.poll(() => native.ready).toBe(1);
 
-  // The air gathers into the name, once, with the intro asked for once.
+  // The air gathers into the name, once, and silently (Zephium Omni).
   await pause(900);
   await capture("01-forming", { wait: false });
   const begin = page.getByRole("button", { name: /Get started/u });
   await formed();
   await pause(1600);
   await capture("02-welcome", { wait: false });
-  expect(native.intro).toBe(1);
+  expect(native.intro).toBe(0);
   // Nothing of the formation is left running.
   await expect.poll(() => document.querySelector("canvas.air"), { timeout: 4000 }).toBeNull();
 
