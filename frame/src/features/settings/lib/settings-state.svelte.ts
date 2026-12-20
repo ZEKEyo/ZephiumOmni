@@ -26,6 +26,7 @@ export function select(value: SettingsSection, field: string | null = null) {
 
 /** Every page another surface may open Settings at, by its id. */
 const PAGES = [
+  "omni",
   "general",
   "appearance",
   "tabs",

@@ -4058,6 +4058,18 @@
   "pref_bookmarks_bar": "Bookmarks bar",
   "pref_bookmarks_bar_help": "Show your bookmarks in a row under the address bar. Needs tabs above the page.",
   "settings_classic_group": "Browser style",
+  "settings_omni": "Zephium Omni",
+  "section_omni": "Zephium Omni Specific Settings",
+  "section_omni_description": "Everything Zephium Omni adds to Zephium, in one place.",
+  "omni_intro": "Zephium Omni is an unofficial fork of Zephium with a Chrome and Firefox style layout. Every setting it adds is here, and each one also stays on its usual page, so changing it in either place changes both.",
+  "omni_group_layout": "Layout",
+  "omni_group_changes": "Also changed in Zephium Omni",
+  "omni_change_toolbar": "Tabs can sit in a row above the page, with back, forward, reload and the address bar in a toolbar under them.",
+  "omni_change_extensions": "The puzzle piece in the toolbar lists your extensions, one row each, and pins them to the toolbar. Pinned extensions stay on every page.",
+  "omni_change_star": "A star at the end of the address bar bookmarks the page, as in Chrome and Firefox.",
+  "omni_change_bar": "The bookmarks bar shows what you keep on Chrome's or Firefox's bar; everything else you imported is under Other bookmarks at its end.",
+  "omni_change_prompts": "With tabs above the page or the sidebar off, permission questions appear in the middle of the window instead of in the sidebar.",
+  "omni_change_sidebar": "With tabs above the page or the sidebar off, History, Downloads, Notes, Tasks and Time open as pages, and the sidebar always has a Close sidebar button when it comes out.",
   "settings_classic": "Classic browser",
   "settings_classic_desc": "Look and work like Chrome or Firefox: tabs and the address bar on top, a bookmarks bar, no sidebar, pages edge to edge, and Work, AI, Notes, Tasks and Time turned off. Turn it off to go back to Zephium's own layout."
 }

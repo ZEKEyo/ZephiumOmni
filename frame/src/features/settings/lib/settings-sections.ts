@@ -21,10 +21,19 @@ import {
   Brain01Icon,
   Plug01Icon,
   DashboardSquare02Icon,
+  GitForkIcon,
 } from "@hugeicons/core-free-icons";
 /** Navigation order: groups in `groups` order, sections within a group as
  *  listed here. Ids are deep-link targets, so a rename changes titles only. */
 const allSections = [
+  // Zephium Omni: what the fork adds, in one place, ahead of everything else.
+  {
+    id: "omni",
+    group: "omni",
+    title: m.section_omni,
+    description: m.section_omni_description,
+    icon: GitForkIcon,
+  },
   {
     id: "general",
     group: "browser",
@@ -182,6 +191,7 @@ const featureSections: Partial<Record<SettingsSection, () => boolean>> = {
 export const shownSections = () =>
   sections.filter((section) => featureSections[section.id]?.() ?? true);
 export const groups = [
+  { id: "omni", label: m.settings_omni },
   { id: "browser", label: m.settings_browser },
   { id: "work", label: m.section_work },
   { id: "app", label: m.settings_application },

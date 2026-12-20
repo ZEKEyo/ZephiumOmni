@@ -49,11 +49,12 @@ it("offers Account through the identity card and search, outside the groups", as
   );
 });
 
-it("groups sections as Browser, Work and App with stable ids", async () => {
+it("groups sections as Zephium Omni, Browser, Work and App with stable ids", async () => {
   const { groups, sections } = await import("../lib/settings-model");
   const listed = (group: string) =>
     sections.filter((section) => section.group === group).map((section) => section.id);
-  expect(groups.map((group) => group.id)).toEqual(["browser", "work", "app"]);
+  expect(groups.map((group) => group.id)).toEqual(["omni", "browser", "work", "app"]);
+  expect(listed("omni")).toEqual(["omni"]);
   expect(listed("browser").filter((id) => id !== "profiles")).toEqual([
     "general",
     "appearance",

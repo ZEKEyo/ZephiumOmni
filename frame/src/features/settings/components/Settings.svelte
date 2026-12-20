@@ -20,6 +20,7 @@
   const loaders = {
     appearance: () => import("./sections/AppearancePage.svelte"),
     general: () => import("./sections/GeneralPage.svelte"),
+    omni: () => import("./sections/OmniPage.svelte"),
     tabs: () => import("./sections/TabsPage.svelte"),
     profiles: () => import("./sections/ProfilesPage.svelte"),
     search: () => import("./sections/SearchPage.svelte"),
