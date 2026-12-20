@@ -7880,6 +7880,9 @@ fn finish_browser_setup(
                 if let Some(value) = id.strip_prefix("preference.ui.page-edges=") {
                     platform::imp::set_square_pages(&window, value == "edge");
                 }
+                if let Some(value) = id.strip_prefix("preference.ui.tab-layout=") {
+                    platform::imp::set_caption_corner(&window, value == "horizontal");
+                }
             }
             if let Some((key, value)) = id
                 .strip_prefix("preference.")

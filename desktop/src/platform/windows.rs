@@ -562,6 +562,13 @@ pub fn set_caption_pinned(window: &WebviewWindow, pinned: bool) {
     let _ = window.run_on_main_thread(move || caption::set_pinned(&target, pinned));
 }
 
+/// Zephium Omni: with tabs above the page the window's buttons keep their own
+/// corner of the tab row.
+pub fn set_caption_corner(window: &WebviewWindow, corner: bool) {
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || caption::set_corner(&target, corner));
+}
+
 /// Zephium Omni: square page corners when the page reaches the window's edges.
 pub fn set_square_pages(window: &WebviewWindow, square: bool) {
     let Ok(hwnd) = window.hwnd() else {

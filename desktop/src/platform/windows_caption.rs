@@ -83,6 +83,9 @@ struct State {
     expanded: bool,
     // Zephium Omni: the person asked for the controls to stay out.
     pinned: bool,
+    // Zephium Omni: tabs are above the page, so the controls keep a corner of
+    // the tab row for themselves: always out, never over a page or a tab.
+    corner: bool,
     suppressed: bool,
     suppressions: u8,
     reveal_armed: bool,
@@ -204,6 +207,7 @@ pub fn install(window: &WebviewWindow) -> bool {
             buttons,
             expanded: false,
             pinned: crate::app_setting("ui.window-controls").as_deref() == Some("always"),
+            corner: crate::app_setting("ui.tab-layout").as_deref() == Some("horizontal"),
             suppressed: false,
             suppressions: 0,
             reveal_armed: false,
@@ -323,13 +327,48 @@ pub fn set_pinned(window: &WebviewWindow, pinned: bool) {
         if let Some(state) = state_of(window) {
             if (*state).pinned != pinned {
                 (*state).pinned = pinned;
-                if pinned {
+                if held_out(state) {
                     layout(state);
                 } else {
                     transition(state, false);
                 }
             }
         }
+    }
+}
+
+/// Zephium Omni: with tabs above the page the controls stand in their own
+/// corner of the tab row, out for good; without, they follow the page again.
+/// Runs on the window's UI thread.
+pub fn set_corner(window: &WebviewWindow, corner: bool) {
+    // SAFETY: see `state_of`.
+    unsafe {
+        if let Some(state) = state_of(window) {
+            if (*state).corner != corner {
+                (*state).corner = corner;
+                if held_out(state) {
+                    layout(state);
+                } else {
+                    transition(state, false);
+                }
+            }
+        }
+    }
+}
+
+/// Zephium Omni: the controls stay out, by the person's choice or because
+/// they have a corner of their own.
+unsafe fn held_out(p: *mut State) -> bool {
+    (*p).pinned || (*p).corner
+}
+
+/// Zephium Omni: where the caption's band starts. In its own corner it covers
+/// no page, so it starts nowhere and only the corner is the caption's.
+unsafe fn band_left(p: *mut State) -> Option<f64> {
+    if (*p).corner {
+        None
+    } else {
+        (*p).page_left
     }
 }
 
@@ -498,8 +537,7 @@ unsafe fn layout(p: *mut State) {
     let button_height = height - padding * 2;
     let mut rect = RECT::default();
     let _ = GetClientRect(owner, &mut rect);
-    let left = (*p)
-        .page_left
+    let left = band_left(p)
         .map(|left| (left * scale).round() as i32)
         .unwrap_or(rect.right - controls_width)
         .clamp(0, (rect.right - controls_width).max(0));
@@ -530,7 +568,7 @@ unsafe fn layout(p: *mut State) {
     }
     // Zephium Omni: pinned controls are out whenever they can be shown, at
     // once and without the reveal's dwell.
-    if show && (*p).pinned && !(*p).expanded {
+    if show && held_out(p) && !(*p).expanded {
         (*p).expanded = true;
         (*p).opacity = 255;
         cancel_reveal(p);
@@ -541,12 +579,12 @@ unsafe fn layout(p: *mut State) {
     let displacement = (height as f64 * progress).round() as i32;
     zephium_engine::set_window_caption_offset(
         owner.0 as isize,
-        if (*p).page_left.is_some() {
+        if band_left(p).is_some() {
             displacement as f64 / scale
         } else {
             0.0
         },
-        (*p).page_left.is_some() && (*p).opacity > 0 && (*p).opacity < 255,
+        band_left(p).is_some() && (*p).opacity > 0 && (*p).opacity < 255,
     );
     let geometry = (origin.x, origin.y, rect.right, left, displacement, dpi);
     if (*p).geometry != Some(geometry) {
@@ -760,7 +798,7 @@ unsafe fn transition(p: *mut State, expanded: bool) {
 }
 unsafe fn transition_in(p: *mut State, expanded: bool, animate: bool) {
     // Zephium Omni: pinned controls never go away while they can be shown.
-    if (*p).pinned && !expanded && !(*p).changing_state && !(*p).suppressed {
+    if held_out(p) && !expanded && !(*p).changing_state && !(*p).suppressed {
         return;
     }
     let target = if expanded { 255 } else { 0 };
@@ -931,7 +969,7 @@ unsafe fn near_top(p: *mut State) -> bool {
     if !ScreenToClient(owner, &mut at).as_bool() || GetClientRect(owner, &mut client).is_err() {
         return false;
     }
-    let Some(page_left) = (*p).page_left else {
+    let Some(page_left) = band_left(p) else {
         return false;
     };
     let scale = GetDpiForWindow(owner).max(96) as f64 / 96.0;
