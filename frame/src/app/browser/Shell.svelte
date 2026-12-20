@@ -673,7 +673,10 @@
       >{/snippet}</Sidebar
   >
   <div class="stage-column">
-    {#if browserPage.currentPage() === null && tabsOnTop}
+    <!-- Zephium Omni: the tabs stay in their row over Settings, Extensions
+       and the other browser pages, as Chrome's do; choosing one returns to
+       it (native returns to Browse before it activates the tab). -->
+    {#if addressOnTop}
       {#key tabs.activeSpaceId()}<TabStrip
           closable={closableTabs}
           onSelect={selectSingle}
