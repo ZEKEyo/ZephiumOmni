@@ -11,7 +11,8 @@ not affiliated with the Zephium project.
   buttons, bookmarks bar, Classic browser switch, bindings drift job) passed.
 - The user tested that build and reported five issues; the next push fixes
   them (bar import, window-button corner, pinning, tab row on browser pages,
-  intro sound). Waiting for its CI run and the user's next test.
+  intro sound). Run 50559037282 passed and published them; waiting for the
+  user's next test.
 
 ## Branches and remotes
 
