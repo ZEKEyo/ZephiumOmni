@@ -9,8 +9,9 @@ not affiliated with the Zephium project.
 
 - Builds publish to `omni-latest` on every push. Run 50484819794 (toolbar
   buttons, bookmarks bar, Classic browser switch, bindings drift job) passed.
-- The user is installing that build over the old one to test by hand.
-- Nothing is checked by hand on a real Windows machine yet.
+- The user tested that build and reported five issues; the next push fixes
+  them (bar import, window-button corner, pinning, tab row on browser pages,
+  intro sound). Waiting for its CI run and the user's next test.
 
 ## Branches and remotes
 
@@ -52,6 +53,18 @@ not affiliated with the Zephium project.
   native views above the frame and would hide HTML menus.
 - The `bindings` workflow job regenerates the IPC bindings on Windows and
   uploads them; compare them when a command is added by hand.
+- Imports: what Firefox keeps on its toolbar (Chrome: its bookmarks bar)
+  lands on the top level, which the bookmarks bar shows; the rest keeps the
+  "Imported from …" folder (`zephium_import::Bookmarks { bar, rest }`,
+  `BookmarkRequest::Import { bar, .. }`). The top level lists folders before
+  links, as upstream's panel does.
+- With tabs above the page the Windows caption buttons keep their own corner
+  of the tab row, always out, never over a page (`windows_caption.rs
+  set_corner`, driven by `preference.ui.tab-layout`). `ui.window-controls`
+  only matters with tabs in the sidebar.
+- The tab row stays over Settings, Extensions and other browser pages.
+- The puzzle menu pins and unpins extensions to the toolbar.
+- Onboarding plays no intro sound.
 
 ## Use it
 
@@ -85,3 +98,5 @@ upstream changes the tab strip, re-check `Shell.svelte` and `layout.rs`.
 - The sidebar head keeps its own back/forward/reload while it is visible.
 - Upstream policy checks (`cargo xtask`, `cargo deny`, nextest matrix) are not
   run by the fork's workflow.
+- Bookmarks imported before the bar fix sit inside "Imported from Firefox";
+  delete that folder and import again to get them on the bar.
