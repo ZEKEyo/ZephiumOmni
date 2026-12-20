@@ -330,7 +330,7 @@ fn apply(conn: &mut Connection, request: BookmarkRequest) -> Outcome<BookmarkRep
             }
             Ok(moved.map(|()| BookmarkReply::Done))
         }
-        BookmarkRequest::Import { folder, nodes } => {
+        BookmarkRequest::Import { folder, bar, nodes } => {
             let title = clean_title(&folder);
             if title.is_empty() {
                 return Ok(Err(Refused(BookmarkFailure::Invalid)));
@@ -347,8 +347,10 @@ fn apply(conn: &mut Connection, request: BookmarkRequest) -> Outcome<BookmarkRep
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |elapsed| elapsed.as_secs() as i64),
             };
-            let Some(root) = import.folder(None, &title)? else {
-                let mut remaining: Vec<&ImportNode> = nodes.iter().collect();
+            if import.budget == 0 {
+                // The profile is full: the import is cut short only if it
+                // held a link that could have been kept.
+                let mut remaining: Vec<&ImportNode> = bar.iter().chain(nodes.iter()).collect();
                 let mut partial = false;
                 while let Some(node) = remaining.pop() {
                     match node {
@@ -364,8 +366,16 @@ fn apply(conn: &mut Connection, request: BookmarkRequest) -> Outcome<BookmarkRep
                     }
                 }
                 return Ok(Ok(BookmarkReply::Imported { added: 0, partial }));
-            };
-            import.merge(root, 1, &nodes)?;
+            }
+            // Zephium Omni: the bar's contents first, at the top level, then
+            // the rest in the import's folder, made only when there is a rest.
+            // A folder the budget no longer allows is already noted partial.
+            import.merge(None, 0, &bar)?;
+            if !nodes.is_empty() {
+                if let Some(root) = import.folder(None, &title)? {
+                    import.merge(Some(root), 1, &nodes)?;
+                }
+            }
             let added = import.added;
             let partial = import.partial;
             if added == 0 {
@@ -690,12 +700,18 @@ impl Import<'_> {
         Ok(Some(self.tx.last_insert_rowid()))
     }
 
-    /// `depth` is the level of `parent`, the top level being one. Folders that
-    /// would nest past the limit are opened into the deepest allowed one.
-    fn merge(&mut self, parent: i64, depth: usize, nodes: &[ImportNode]) -> rusqlite::Result<()> {
+    /// `depth` is the level of `parent`, the top level being one and `None`,
+    /// the top level itself, zero. Folders that would nest past the limit are
+    /// opened into the deepest allowed one.
+    fn merge(
+        &mut self,
+        parent: Option<i64>,
+        depth: usize,
+        nodes: &[ImportNode],
+    ) -> rusqlite::Result<()> {
         let mut kept: HashSet<String> = self
             .tx
-            .prepare_cached("SELECT url FROM bookmarks WHERE parent_id = ?1 AND url IS NOT NULL")?
+            .prepare_cached("SELECT url FROM bookmarks WHERE parent_id IS ?1 AND url IS NOT NULL")?
             .query_map([parent], |row| row.get::<_, String>(0))?
             .collect::<rusqlite::Result<_>>()?;
         for node in nodes {
@@ -712,7 +728,7 @@ impl Import<'_> {
                         empty if empty.is_empty() => clean_title(url),
                         title => title,
                     };
-                    if self.insert(Some(parent), &title, Some(url))?.is_some() {
+                    if self.insert(parent, &title, Some(url))?.is_some() {
                         self.added += 1;
                         kept.insert(url.clone());
                     }
@@ -727,8 +743,8 @@ impl Import<'_> {
                         empty if empty.is_empty() => "Folder".to_owned(),
                         title => title,
                     };
-                    if let Some(folder) = self.folder(Some(parent), &title)? {
-                        self.merge(folder, depth + 1, children)?;
+                    if let Some(folder) = self.folder(parent, &title)? {
+                        self.merge(Some(folder), depth + 1, children)?;
                     }
                 }
             }
@@ -1491,6 +1507,7 @@ mod tests {
                 profile,
                 BookmarkRequest::Import {
                     folder: "From Chrome".into(),
+                    bar: Vec::new(),
                     nodes: tree(extra),
                 },
             )
@@ -1537,6 +1554,66 @@ mod tests {
     }
 
     #[test]
+    fn an_imported_bar_lands_on_the_top_level_and_the_rest_in_its_folder() {
+        let (mut hub, profile) = hub();
+        let link = |title: &str, url: &str| ImportNode::Link {
+            title: title.into(),
+            url: url.into(),
+        };
+        let import = |hub: &mut Hub, bar: Vec<ImportNode>, nodes: Vec<ImportNode>| {
+            hub.bookmarks(
+                profile,
+                BookmarkRequest::Import {
+                    folder: "Firefox".into(),
+                    bar,
+                    nodes,
+                },
+            )
+        };
+        let bar = vec![
+            link("Mail", "https://mail.example/"),
+            ImportNode::Folder {
+                title: "Work".into(),
+                children: vec![link("Docs", "https://docs.example/")],
+            },
+        ];
+        let rest = vec![ImportNode::Folder {
+            title: "Bookmarks Menu".into(),
+            children: vec![link("News", "https://news.example/")],
+        }];
+        assert_eq!(
+            import(&mut hub, bar.clone(), rest.clone()),
+            BookmarkReply::Imported {
+                added: 3,
+                partial: false
+            }
+        );
+        // Folders list ahead of links, as everywhere on the top level.
+        let listed = hub.bookmarks(profile, BookmarkRequest::Children { parent: None });
+        assert_eq!(titles(listed), vec!["Work", "Firefox", "Mail"]);
+        // Importing again adds nothing: the bar's links are matched on the
+        // top level as the rest is in its folder.
+        assert_eq!(
+            import(&mut hub, bar, rest),
+            BookmarkReply::Imported {
+                added: 0,
+                partial: false
+            }
+        );
+        // A bar alone makes no folder for the rest.
+        let maps = vec![link("Maps", "https://maps.example/")];
+        assert_eq!(
+            import(&mut hub, maps, vec![]),
+            BookmarkReply::Imported {
+                added: 1,
+                partial: false
+            }
+        );
+        let listed = hub.bookmarks(profile, BookmarkRequest::Children { parent: None });
+        assert_eq!(titles(listed), vec!["Work", "Firefox", "Mail", "Maps"]);
+    }
+
+    #[test]
     fn an_import_that_adds_nothing_leaves_no_folder_behind() {
         let (mut hub, profile) = hub();
         let top = |hub: &mut Hub| {
@@ -1552,6 +1629,7 @@ mod tests {
                 profile,
                 BookmarkRequest::Import {
                     folder: "Imported from Chrome".into(),
+                    bar: Vec::new(),
                     nodes,
                 },
             )
@@ -1635,6 +1713,7 @@ mod tests {
             .unwrap();
         let request = || BookmarkRequest::Import {
             folder: "Imported".into(),
+            bar: Vec::new(),
             nodes: vec![
                 ImportNode::Link {
                     title: "One".into(),
@@ -1680,6 +1759,7 @@ mod tests {
                     profile,
                     BookmarkRequest::Import {
                         folder: "Absent".into(),
+                        bar: Vec::new(),
                         nodes: vec![ImportNode::Folder {
                             title: "Nested".into(),
                             children: vec![ImportNode::Link {
@@ -1721,6 +1801,7 @@ mod tests {
                 profile,
                 BookmarkRequest::Import {
                     folder: "Absent".into(),
+                    bar: Vec::new(),
                     nodes: vec![ImportNode::Link {
                         title: "Long".into(),
                         url: long,
@@ -1805,6 +1886,7 @@ mod tests {
                 profile,
                 BookmarkRequest::Import {
                     folder: "Imported".into(),
+                    bar: Vec::new(),
                     nodes: vec![node],
                 },
             ),
@@ -2076,6 +2158,7 @@ mod tests {
                 profile,
                 BookmarkRequest::Import {
                     folder: "Imported".into(),
+                    bar: Vec::new(),
                     nodes: vec![
                         ImportNode::Link {
                             title: "Long".into(),

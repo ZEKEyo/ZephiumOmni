@@ -426,6 +426,7 @@ fn all_queued_import_kinds_and_icons_keep_one_destination_after_focus_moves() {
     let work = [
         crate::ImportWork::Bookmarks {
             folder: "Imported".into(),
+            bar: vec![],
             nodes: vec![zephium_core::bookmarks::ImportNode::Link {
                 title: "Imported".into(),
                 url: "https://bookmark.example/".into(),

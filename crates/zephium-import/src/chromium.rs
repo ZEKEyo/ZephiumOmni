@@ -212,10 +212,17 @@ pub(crate) fn profile_dir(
 }
 
 /// The bookmarks bar opens at the top of the import; the other roots keep
-/// their own folder. The profile's file and its account's are read together:
+/// their own folder.
+#[cfg(test)]
+pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> {
+    bookmark_roots(profile).map(crate::BookmarkRoots::joined)
+}
+
+/// The bookmarks bar's contents apart from the other roots, which keep their
+/// own folder. The profile's file and its account's are read together:
 /// either may hold everything the person sees, and a file that is there but
 /// cannot be read is a failure, not an empty one.
-pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> {
+pub(crate) fn bookmark_roots(profile: &Path) -> Result<crate::BookmarkRoots, ImportError> {
     let mut files = Vec::new();
     for name in BOOKMARK_FILES {
         let path = profile.join(name);
@@ -248,7 +255,7 @@ pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> 
 
 #[cfg(test)]
 pub(crate) fn parse_bookmarks(bytes: &[u8]) -> Result<Vec<ImportNode>, ImportError> {
-    parse_bookmark_files(&[bytes])
+    parse_bookmark_files(&[bytes]).map(crate::BookmarkRoots::joined)
 }
 
 /// What one root of the bookmarks tree holds across the files read.
@@ -272,7 +279,7 @@ impl Root {
     }
 }
 
-pub(crate) fn parse_bookmark_files(files: &[&[u8]]) -> Result<Vec<ImportNode>, ImportError> {
+pub(crate) fn parse_bookmark_files(files: &[&[u8]]) -> Result<crate::BookmarkRoots, ImportError> {
     let (mut bar, mut other, mut mobile) = (Root::default(), Root::default(), Root::default());
     for bytes in files {
         let file: Value = serde_json::from_slice(bytes).map_err(|_| ImportError::Unreadable)?;
@@ -281,16 +288,19 @@ pub(crate) fn parse_bookmark_files(files: &[&[u8]]) -> Result<Vec<ImportNode>, I
         other.add(roots.get("other"));
         mobile.add(roots.get("synced"));
     }
-    let mut nodes = bar.nodes;
+    let mut rest = Vec::new();
     for (root, fallback) in [(other, "Other bookmarks"), (mobile, "Mobile bookmarks")] {
         if !root.nodes.is_empty() {
-            nodes.push(ImportNode::Folder {
+            rest.push(ImportNode::Folder {
                 title: root.name.unwrap_or_else(|| fallback.to_owned()),
                 children: root.nodes,
             });
         }
     }
-    Ok(nodes)
+    Ok(crate::BookmarkRoots {
+        bar: bar.nodes,
+        rest,
+    })
 }
 
 fn children(folder: &Value) -> Vec<ImportNode> {

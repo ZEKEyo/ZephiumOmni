@@ -197,6 +197,9 @@ pub enum ExtensionDataWork {
 pub enum ImportWork {
     Bookmarks {
         folder: String,
+        /// Zephium Omni: what the other browser kept on its bookmarks bar,
+        /// for the top level, which ours shows.
+        bar: Vec<zephium_core::bookmarks::ImportNode>,
         nodes: Vec<zephium_core::bookmarks::ImportNode>,
     },
     History(Vec<zephium_core::ports::store::ImportedVisit>),
@@ -1221,8 +1224,8 @@ fn run_with(
             } => StoreReadResult::Imported {
                 token,
                 added: match work {
-                    ImportWork::Bookmarks { folder, nodes } => {
-                        let request = BookmarkRequest::Import { folder, nodes };
+                    ImportWork::Bookmarks { folder, bar, nodes } => {
+                        let request = BookmarkRequest::Import { folder, bar, nodes };
                         let (reply, made) = if queue.interest(profile).bookmarks {
                             store.bookmarks_observed(profile, request)
                         } else {

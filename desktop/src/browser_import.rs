@@ -378,7 +378,10 @@ impl ImportedOrigins {
             }
         }
         match work {
-            zephium_app::ImportWork::Bookmarks { nodes, .. } => walk(self, nodes),
+            zephium_app::ImportWork::Bookmarks { bar, nodes, .. } => {
+                walk(self, bar);
+                walk(self, nodes);
+            }
             zephium_app::ImportWork::Essentials(sites) => {
                 for site in sites {
                     self.list(&site.url);
@@ -474,8 +477,8 @@ async fn read(
                 Ok((zephium_app::ImportWork::Essentials(sites), total, false))
             }
             ImportKindView::Bookmarks => {
-                let (nodes, partial) = zephium_import::bookmarks(&locations, browser, &profile)?;
-                let total = links(&nodes);
+                let read = zephium_import::bookmarks(&locations, browser, &profile)?;
+                let total = links(&read.bar).saturating_add(links(&read.rest));
                 // One folder per source, and per profile when there are several,
                 // so imports from two Chrome profiles stay apart.
                 let folder = if source.profiles.len() > 1 {
@@ -483,10 +486,16 @@ async fn read(
                 } else {
                     format!("Imported from {}", browser.name())
                 };
+                // Zephium Omni: what sat on the other browser's bookmarks bar
+                // goes on ours, the top level; the rest keeps the folder.
                 Ok((
-                    zephium_app::ImportWork::Bookmarks { folder, nodes },
+                    zephium_app::ImportWork::Bookmarks {
+                        folder,
+                        bar: read.bar,
+                        nodes: read.rest,
+                    },
                     total,
-                    partial,
+                    read.partial,
                 ))
             }
             ImportKindView::History => {
@@ -618,6 +627,7 @@ mod tests {
         ]));
         origins.note(&zephium_app::ImportWork::Bookmarks {
             folder: "Imported".into(),
+            bar: vec![],
             nodes: vec![ImportNode::Folder {
                 title: "F".into(),
                 children: vec![ImportNode::Link {

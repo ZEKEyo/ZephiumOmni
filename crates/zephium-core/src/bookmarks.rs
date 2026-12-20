@@ -83,9 +83,12 @@ pub enum BookmarkRequest {
     /// Merges a tree from another browser into the top-level folder named
     /// `folder`: subfolders are matched by title, and an address already in
     /// the folder it would land in is skipped, so importing again adds only
-    /// what is new.
+    /// what is new. Zephium Omni: `bar`, what the other browser kept on its
+    /// bookmarks bar, merges the same way into the top level, which the
+    /// bookmarks bar shows.
     Import {
         folder: String,
+        bar: Vec<ImportNode>,
         nodes: Vec<ImportNode>,
     },
     /// Each of `ids`; refused when any is missing.

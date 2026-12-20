@@ -274,7 +274,14 @@ struct Row {
 
 /// The toolbar opens at the top of the import; the menu, other and mobile
 /// roots keep their own folder.
+#[cfg(test)]
 pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> {
+    bookmark_roots(profile).map(crate::BookmarkRoots::joined)
+}
+
+/// Zephium Omni: the toolbar's contents, for the bookmarks bar, apart from
+/// the menu, other and mobile roots, which keep their own folder.
+pub(crate) fn bookmark_roots(profile: &Path) -> Result<crate::BookmarkRoots, ImportError> {
     let snapshot = snapshot::open(&profile.join("places.sqlite"))?;
     let mut statement = snapshot.conn.prepare(
         "SELECT b.id, b.parent, b.type, coalesce(b.title, ''), p.url, b.guid
@@ -308,10 +315,11 @@ pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> 
         rows: &rows,
         children: &children,
     };
-    let mut nodes = roots
+    let bar = roots
         .get("toolbar_____")
         .map(|id| tree.children(*id, 0))
         .unwrap_or_default();
+    let mut rest = Vec::new();
     for (guid, title) in [
         ("menu________", "Bookmarks Menu"),
         ("unfiled_____", "Other Bookmarks"),
@@ -322,13 +330,13 @@ pub(crate) fn bookmarks(profile: &Path) -> Result<Vec<ImportNode>, ImportError> 
             .map(|id| tree.children(*id, 0))
             .unwrap_or_default();
         if !inside.is_empty() {
-            nodes.push(ImportNode::Folder {
+            rest.push(ImportNode::Folder {
                 title: title.into(),
                 children: inside,
             });
         }
     }
-    Ok(nodes)
+    Ok(crate::BookmarkRoots { bar, rest })
 }
 
 struct Tree<'a> {
@@ -441,6 +449,16 @@ mod tests {
                     children: vec![link("Docs in menu", "https://docs.example/")]
                 },
             ]
+        );
+        // Zephium Omni: the toolbar's contents come apart, for the bar.
+        let roots = bookmark_roots(dir.path()).unwrap();
+        assert_eq!(roots.bar.len(), 2);
+        assert_eq!(
+            roots.rest,
+            vec![ImportNode::Folder {
+                title: "Bookmarks Menu".into(),
+                children: vec![link("Docs in menu", "https://docs.example/")]
+            }]
         );
         let visits = history(dir.path(), 1_600_000_000, 10).unwrap();
         assert_eq!(visits[0].visited_at, 1_700_000_600);

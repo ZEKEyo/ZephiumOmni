@@ -316,33 +316,69 @@ fn profile_dir(
     }
 }
 
-/// Bookmarks of one profile, in that browser's own order, and whether the node budget stopped reading.
+/// Zephium Omni: a profile's bookmarks split where the browser keeps them:
+/// what sits on its bookmarks bar (Firefox's toolbar), and the rest.
+#[derive(Debug, Default)]
+pub(crate) struct BookmarkRoots {
+    pub(crate) bar: Vec<ImportNode>,
+    pub(crate) rest: Vec<ImportNode>,
+}
+
+impl BookmarkRoots {
+    /// The bar's contents, then the rest, as one list.
+    #[cfg(test)]
+    pub(crate) fn joined(self) -> Vec<ImportNode> {
+        let mut nodes = self.bar;
+        nodes.extend(self.rest);
+        nodes
+    }
+}
+
+/// Bookmarks of one profile, each part in that browser's own order.
+#[derive(Debug, Default)]
+pub struct Bookmarks {
+    /// Zephium Omni: what the browser kept on its bookmarks bar, for ours.
+    pub bar: Vec<ImportNode>,
+    /// Everything else.
+    pub rest: Vec<ImportNode>,
+    /// Whether the node budget stopped reading.
+    pub partial: bool,
+}
+
+/// Bookmarks of one profile, in that browser's own order.
 pub fn bookmarks(
     locations: &Locations,
     browser: Browser,
     profile: &str,
-) -> Result<(Vec<ImportNode>, bool), ImportError> {
+) -> Result<Bookmarks, ImportError> {
     let mut budget = MAX_NODES;
-    let nodes = match browser {
-        Browser::Safari => safari::bookmarks(locations)?,
-        Browser::Arc => arc::bookmarks(locations, profile)?,
+    let roots = match browser {
+        Browser::Safari => BookmarkRoots {
+            bar: Vec::new(),
+            rest: safari::bookmarks(locations)?,
+        },
+        Browser::Arc => BookmarkRoots {
+            bar: Vec::new(),
+            rest: arc::bookmarks(locations, profile)?,
+        },
         Browser::Zen => {
             let dir = profile_dir(locations, browser, profile)?;
             // The library first, then what each space keeps pinned.
-            let mut nodes = firefox::bookmarks(&dir)?;
+            let mut roots = firefox::bookmark_roots(&dir)?;
             if zen::has_session(&dir) {
-                nodes.extend(zen::pinned(&dir)?);
+                roots.rest.extend(zen::pinned(&dir)?);
             }
-            nodes
+            roots
         }
         browser if browser.is_firefox_family() => {
-            firefox::bookmarks(&profile_dir(locations, browser, profile)?)?
+            firefox::bookmark_roots(&profile_dir(locations, browser, profile)?)?
         }
-        browser => chromium::bookmarks(&profile_dir(locations, browser, profile)?)?,
+        browser => chromium::bookmark_roots(&profile_dir(locations, browser, profile)?)?,
     };
     let mut partial = false;
-    let nodes = bound(nodes, 0, &mut budget, &mut partial);
-    Ok((nodes, partial))
+    let bar = bound(roots.bar, 0, &mut budget, &mut partial);
+    let rest = bound(roots.rest, 0, &mut budget, &mut partial);
+    Ok(Bookmarks { bar, rest, partial })
 }
 
 /// Visits of one profile from the last `HISTORY_DAYS`, newest first.

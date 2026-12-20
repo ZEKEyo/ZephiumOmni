@@ -61,6 +61,9 @@ jobs:
       - run: cargo test --locked -p zephium-core preferences
       - run: cargo test --locked -p zephium-app shell::tests::tabs
       - run: cargo test --locked -p zephium-store windows_work_storage
+      - run: cargo test --locked -p zephium-store hub::bookmarks
+      - run: cargo test --locked -p zephium-import
+      - run: cargo test --locked -p zephium-app shell::tests::onboarding
 
   # Upstream checks the IPC contracts on macOS. Generated on Windows they may
   # differ for platform reasons, so this job shows the drift and keeps the

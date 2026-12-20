@@ -3,7 +3,9 @@
   import { ArrowRight01Icon, Folder01Icon } from "@hugeicons/core-free-icons";
   import type { BookmarkView } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
+  import { browserImport } from "$domain/browser-import";
   import { favicons } from "$domain/favicons";
+  import { surface } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { uiCommands } from "$domain/ui-commands";
   import { openToolbarMenu, type ToolbarMenuRow } from "$session/toolbar-menu";
@@ -65,6 +67,13 @@
       if (shownTool === "bookmarks" && tool !== "bookmarks") void refresh();
       shownTool = tool;
     });
+  });
+  // An import finishing, or a browser page such as Settings closing, may
+  // have brought bookmarks over.
+  $effect(() => {
+    void browserImport.current()?.finished;
+    void surface.currentPage();
+    untrack(() => void refresh());
   });
   $effect(() => {
     const focused = () => void refresh();
