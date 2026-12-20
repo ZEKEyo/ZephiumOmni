@@ -326,7 +326,7 @@ export const commands = {
 	 *  Zephium Omni: a menu the toolbar fills, under the button that opened it.
 	 *  Native draws the rows and relays the one chosen; the frame holds what it means.
 	 */
-	toolbarMenuPopup: (entries: SidebarMenuExtension[], x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("toolbar_menu_popup", { entries, x, y }),
+	toolbarMenuPopup: (entries: ToolbarMenuEntry[], x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("toolbar_menu_popup", { entries, x, y }),
 	/**
 	 *  Downloads and verifies the extension on the active store page, and
 	 *  returns what the user is asked to approve.
@@ -3590,6 +3590,26 @@ export type TimeResponse = { kind: "report"; buckets: TimeBucketView[];
 previous: TimeBucketView; sites: SiteTimeView[] } | { kind: "focus_days"; days: FocusDayView[] } | { kind: "error"; error: TimeError };
 
 export type ToolKind = "notes" | "tasks" | "ai" | "history" | "downloads" | "bookmarks" | "time";
+
+/**
+ *  Zephium Omni: one row of a menu the toolbar fills. The frame holds what
+ *  the row means; native only draws it and relays the choice.
+ */
+export type ToolbarMenuEntry = {
+	/**  Empty for a rule between rows. */
+	id: string,
+	label: string,
+	/**  32×32 RGBA, base64, as the frame already holds it. */
+	icon: string | null,
+	enabled: boolean,
+	/**  A row with a check mark, set or not; absent for a plain row. */
+	checked: boolean | null,
+	/**
+	 *  Rows next to each other with the same label here open from one row
+	 *  of that label instead of standing in the menu itself.
+	 */
+	submenu: string | null,
+};
 
 export type TriggerChange = { type: "applied"; trigger: LauncherTrigger } | { type: "rejected"; reason: Rejection; trigger: LauncherTrigger };
 

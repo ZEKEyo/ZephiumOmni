@@ -7,6 +7,11 @@ export type ToolbarMenuRow =
       /** 32×32 RGBA, base64, as an extension's action already holds it. */
       icon?: string | null;
       enabled?: boolean;
+      /** A check mark beside the row, set or not. */
+      checked?: boolean;
+      /** Neighbouring rows naming the same submenu open from one row of
+       *  that name. */
+      submenu?: string;
       choose: () => void;
     }
   | "separator";
@@ -29,10 +34,18 @@ export function openToolbarMenu(anchor: DOMRect, rows: readonly ToolbarMenuRow[]
   const menu = ++generation;
   const next = new Map<string, () => void>();
   const entries = rows.slice(0, MAX_ROWS).map((row, index) => {
-    if (row === "separator") return { id: "", label: "", icon: null, enabled: false };
+    if (row === "separator")
+      return { id: "", label: "", icon: null, enabled: false, checked: null, submenu: null };
     const id = `${menu}.${index}`;
     next.set(id, row.choose);
-    return { id, label: row.label, icon: row.icon ?? null, enabled: row.enabled ?? true };
+    return {
+      id,
+      label: row.label,
+      icon: row.icon ?? null,
+      enabled: row.enabled ?? true,
+      checked: row.checked ?? null,
+      submenu: row.submenu ?? null,
+    };
   });
   if (next.size === 0) return;
   open = next;

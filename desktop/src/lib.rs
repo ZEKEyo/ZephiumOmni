@@ -5861,37 +5861,109 @@ fn toolbar_menu_id(id: &str) -> Option<String> {
     .then(|| format!("{TOOLBAR_MENU_COMMAND}{id}"))
 }
 
+/// Zephium Omni: one row of a menu the toolbar fills. The frame holds what
+/// the row means; native only draws it and relays the choice.
+#[derive(Clone, Debug, serde::Deserialize, specta::Type)]
+pub struct ToolbarMenuEntry {
+    /// Empty for a rule between rows.
+    id: String,
+    label: String,
+    /// 32×32 RGBA, base64, as the frame already holds it.
+    icon: Option<String>,
+    enabled: bool,
+    /// A row with a check mark, set or not; absent for a plain row.
+    checked: Option<bool>,
+    /// Rows next to each other with the same label here open from one row
+    /// of that label instead of standing in the menu itself.
+    submenu: Option<String>,
+}
+
+/// One drawn row of a toolbar menu, or `None` for an id that is not one.
+fn toolbar_menu_item(
+    handle: &tauri::AppHandle,
+    entry: &ToolbarMenuEntry,
+) -> tauri::Result<Option<Box<dyn tauri::menu::IsMenuItem<tauri::Wry>>>> {
+    use tauri::menu::{CheckMenuItemBuilder, IconMenuItemBuilder};
+    let Some(id) = toolbar_menu_id(&entry.id) else {
+        return Ok(None);
+    };
+    let label = extension_menu_label(&entry.label);
+    if let Some(checked) = entry.checked {
+        return Ok(Some(Box::new(
+            CheckMenuItemBuilder::with_id(id, label)
+                .checked(checked)
+                .enabled(entry.enabled)
+                .build(handle)?,
+        )));
+    }
+    let builder = IconMenuItemBuilder::with_id(id, label).enabled(entry.enabled);
+    let item = match extension_menu_icon(entry.icon.as_deref()) {
+        Some(rgba) => builder
+            .icon(tauri::image::Image::new_owned(rgba, 32, 32))
+            .build(handle)?,
+        None => builder.build(handle)?,
+    };
+    Ok(Some(Box::new(item)))
+}
+
 /// The rows the toolbar asked for. A row without an id is a rule, drawn only
-/// between rows; a row with an id that is not one is left out.
+/// between rows; a row with an id that is not one is left out. Neighbouring
+/// rows naming the same submenu open from one row of that name.
 fn build_toolbar_menu(
     handle: &tauri::AppHandle,
-    entries: &[SidebarMenuExtension],
+    entries: &[ToolbarMenuEntry],
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    use tauri::menu::{IconMenuItemBuilder, Menu, PredefinedMenuItem};
+    use tauri::menu::{Menu, PredefinedMenuItem, SubmenuBuilder};
     let menu = Menu::new(handle)?;
+    let entries = &entries[..entries.len().min(TOOLBAR_MENU_ROWS)];
     let mut drawn = false;
     let mut rule = false;
-    for entry in entries.iter().take(TOOLBAR_MENU_ROWS) {
+    let mut index = 0;
+    while index < entries.len() {
+        let entry = &entries[index];
         if entry.id.is_empty() {
             rule = drawn;
+            index += 1;
             continue;
         }
-        let Some(id) = toolbar_menu_id(&entry.id) else {
+        if let Some(name) = entry.submenu.as_deref() {
+            let end = entries[index..]
+                .iter()
+                .position(|next| next.id.is_empty() || next.submenu.as_deref() != Some(name))
+                .map_or(entries.len(), |offset| index + offset);
+            let mut rows = Vec::new();
+            for entry in &entries[index..end] {
+                if let Some(item) = toolbar_menu_item(handle, entry)? {
+                    rows.push(item);
+                }
+            }
+            index = end;
+            if rows.is_empty() {
+                continue;
+            }
+            let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
+                rows.iter().map(|row| row.as_ref()).collect();
+            if rule {
+                menu.append(&PredefinedMenuItem::separator(handle)?)?;
+                rule = false;
+            }
+            menu.append(
+                &SubmenuBuilder::new(handle, extension_menu_label(name))
+                    .items(&refs)
+                    .build()?,
+            )?;
+            drawn = true;
+            continue;
+        }
+        index += 1;
+        let Some(item) = toolbar_menu_item(handle, entry)? else {
             continue;
         };
         if rule {
             menu.append(&PredefinedMenuItem::separator(handle)?)?;
             rule = false;
         }
-        let builder = IconMenuItemBuilder::with_id(id, extension_menu_label(&entry.label))
-            .enabled(entry.enabled);
-        let item = match extension_menu_icon(entry.icon.as_deref()) {
-            Some(rgba) => builder
-                .icon(tauri::image::Image::new_owned(rgba, 32, 32))
-                .build(handle)?,
-            None => builder.build(handle)?,
-        };
-        menu.append(&item)?;
+        menu.append(item.as_ref())?;
         drawn = true;
     }
     Ok(menu)
@@ -5904,7 +5976,7 @@ fn build_toolbar_menu(
 fn toolbar_menu_popup(
     caller: WebviewWindow,
     app: tauri::AppHandle,
-    entries: Vec<SidebarMenuExtension>,
+    entries: Vec<ToolbarMenuEntry>,
     x: f64,
     y: f64,
 ) -> bool {

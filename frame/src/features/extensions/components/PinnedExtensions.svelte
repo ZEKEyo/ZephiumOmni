@@ -20,6 +20,21 @@
       .activeActions(profileId, tabId)
       .filter((action) => webext.byInstall(action.runtime.install_id)?.pinned),
   );
+  // Zephium Omni: in the toolbar a pinned extension keeps its place on
+  // every page, as in Chrome. Where it has no action (the new tab page, the
+  // browser's own pages) its button rests, dimmed, under its own icon.
+  let resting = $derived(
+    toolbar
+      ? webext
+          .list()
+          .filter(
+            (extension) =>
+              extension.pinned &&
+              extension.enabled &&
+              !pinned.some((action) => action.runtime.install_id === extension.install_id),
+          )
+      : [],
+  );
   let scrollable = $derived(!toolbar && pinned.length > 3);
 
   function scrollWithWheel(row: HTMLDivElement) {
@@ -57,7 +72,9 @@
     if (profileId === null || tabId === null || !(target instanceof HTMLElement)) return;
     const anchor = pinnedButtonAnchor(target);
     if (anchor === null) return;
-    if (action.presents_popup) holdWhilePopupOpen();
+    // The column holds out while a popup hangs from it; the toolbar
+    // never brings the column out.
+    if (action.presents_popup && !toolbar) holdWhilePopupOpen();
     void extensions.invoke(profileId, tabId, action, anchor);
   }
 
@@ -74,7 +91,7 @@
   Pinned extensions keep their buttons at the head of the tab list, beside
   the plus. The address tray lists every action.
 -->
-{#if pinned.length > 0}
+{#if pinned.length > 0 || resting.length > 0}
   <div
     class="pins"
     data-pins-overflow={scrollable ? "" : undefined}
@@ -103,6 +120,20 @@
               {action.badge}
             </span>
           {/if}
+        </span>
+      </button>
+    {/each}
+    {#each resting as extension (extension.install_id)}
+      <button
+        type="button"
+        class="pin"
+        title={m.toolbar_extension_resting({ name: extension.name })}
+        aria-label={m.toolbar_extension_resting({ name: extension.name })}
+        disabled
+        data-pinned-extension={extension.install_id}
+      >
+        <span class="glyph">
+          {#if extension.icon}<img src={extension.icon} alt="" />{/if}
         </span>
       </button>
     {/each}
@@ -197,6 +228,7 @@
     height: 16px;
   }
 
+  .glyph img,
   .glyph :global(canvas) {
     width: 16px;
     height: 16px;

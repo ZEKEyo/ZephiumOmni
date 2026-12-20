@@ -6,7 +6,6 @@
   import { webext } from "$domain/webext";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
-  import { holdWhilePopupOpen } from "$session/popup-hold";
   import { openToolbarMenu, type ToolbarMenuRow } from "$session/toolbar-menu";
   import IconButton from "$shared/ui/IconButton";
   import { PinnedExtensions } from "$features/extensions";
@@ -25,36 +24,45 @@
     const profile = tabs.profile()?.id ?? null;
     const tab = tabs.activeId();
     if (!anchor) return;
+    // Each extension once, by its icon and name, as Chrome's puzzle menu
+    // lists them: choosing one runs it on this page. Pinning sits behind one
+    // row below, a check mark per extension, so the list stays one row each.
     const rows: ToolbarMenuRow[] = [];
-    // Pinning, as Chrome's puzzle menu offers it: a pinned extension's
-    // button stands in the toolbar beside this one.
     const pins: ToolbarMenuRow[] = [];
-    if (profile !== null && tab !== null) {
-      for (const action of extensions.activeActions(profile, tab)) {
-        const installed = webext.byInstall(action.runtime.install_id);
-        const name = action.label || installed?.name || m.webext_action();
-        if (installed) {
-          const pinned = installed.pinned;
-          const title = installed.name || name;
-          pins.push({
-            label: pinned
-              ? m.toolbar_unpin_extension({ name: title })
-              : m.toolbar_pin_extension({ name: title }),
-            choose: () => void webext.setPinned(installed.id, !pinned),
-          });
-        }
+    const actions = profile !== null && tab !== null ? extensions.activeActions(profile, tab) : [];
+    for (const action of actions) {
+      const installed = webext.byInstall(action.runtime.install_id);
+      const name = action.label || installed?.name || m.webext_action();
+      rows.push({
+        label: action.badge ? `${name} (${action.badge})` : name,
+        icon: action.icon_rgba_base64,
+        enabled: action.enabled,
+        choose: () => {
+          // The page may have changed while the menu was open.
+          if (profile === null || tab === null) return;
+          if (tabs.profile()?.id !== profile || tabs.activeId() !== tab) return;
+          // Opened from the toolbar, a popup never brings the column out.
+          void extensions.invoke(profile, tab, action, anchor);
+        },
+      });
+    }
+    // Extensions with no action on this page (the new tab page, the
+    // browser's own pages) still have a row, unavailable here.
+    for (const extension of webext.list()) {
+      if (!extension.enabled) continue;
+      const acting = actions.some((action) => action.runtime.install_id === extension.install_id);
+      if (!acting)
         rows.push({
-          label: action.badge ? `${name} (${action.badge})` : name,
-          icon: action.icon_rgba_base64,
-          enabled: action.enabled,
-          choose: () => {
-            // The page may have changed while the menu was open.
-            if (tabs.profile()?.id !== profile || tabs.activeId() !== tab) return;
-            if (action.presents_popup) holdWhilePopupOpen();
-            void extensions.invoke(profile, tab, action, anchor);
-          },
+          label: m.toolbar_extension_resting({ name: extension.name }),
+          enabled: false,
+          choose() {},
         });
-      }
+      pins.push({
+        label: extension.name,
+        checked: extension.pinned,
+        submenu: m.toolbar_pin_extensions(),
+        choose: () => void webext.setPinned(extension.id, !extension.pinned),
+      });
     }
     if (pins.length > 0) rows.push("separator", ...pins);
     if (rows.length > 0) rows.push("separator");
