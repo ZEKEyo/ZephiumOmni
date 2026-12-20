@@ -14,7 +14,23 @@ not affiliated with the Zephium project.
   freeze, puzzle menu, pinned extensions on every page, star, Other
   bookmarks, sidebar close button, tools as pages, Omni settings page).
   It passed every job and published; the bindings job showed no drift for
-  the hand-written `ToolbarMenuEntry`. Waiting for the user's next test.
+  the hand-written `ToolbarMenuEntry`.
+- Third round (user test of build e32734c3b): the RawShuffle "Spotify web"
+  permission still froze Windows. Access requests are macOS-only
+  (`zephium_webext_macos`); on Windows WebView2 asks in its own window owned
+  under the extension popup, and the popup closed itself on `WA_INACTIVE`,
+  taking the question with it and leaving the browser window disabled.
+  `webext_windows_popup.rs` now follows the foreground (`FOLLOW_TIMER`) and
+  keeps the popup open while such a window (`is_prompt`) is in front; after
+  any popup closes, `release_owner` re-enables a disabled browser window that
+  has no visible window of its own over it. Not reproduced or run natively.
+- Menu buttons toggle (`toggleMenu` in `session/toolbar-menu.ts`): Windows
+  passes the click that dismisses a native menu on to the window, so a press
+  within 400 ms of the menu closing (or while its IPC call is pending) is
+  taken as the closing one. Used by the puzzle, ⋮, star, bookmarks bar
+  folders, chevron, Other bookmarks, sidebar menu and media menu.
+- Bookmark menus show a drawn folder icon for folders and the site's
+  favicon (or a drawn globe) for pages.
 
 ## Branches and remotes
 
