@@ -11,6 +11,7 @@
   import { tick, untrack } from "svelte";
   import {
     COMPACT_WIDTH,
+    columnAvoided,
     effectiveWidth,
     fullColumnShown,
     holdShown,
@@ -20,6 +21,7 @@
     sidebarMode,
     sidebarResizeActive,
     sidebarResizeSettlement,
+    setMode,
     toggleMode,
   } from "$session/sidebar-mode.svelte";
   import { commands } from "$shared/ipc/bindings";
@@ -28,6 +30,8 @@
   import * as shapeMorph from "../lib/shape-morph";
   import { duration, reducedMotion } from "$shared/lib/motion";
   import SidebarResizeHandle from "./SidebarResizeHandle.svelte";
+  import Icon from "$shared/ui/Icon";
+  import { Cancel01Icon } from "@hugeicons/core-free-icons";
 
   let {
     settingsNavigation,
@@ -559,6 +563,26 @@
     if (command.id === "sidebar.toggleCompact") queueMicrotask(toggleShape);
   });
 
+  // Zephium Omni: wherever the column comes out with tabs above the page or
+  // the sidebar off (as the card, for a tool or a question, or docked), a
+  // plain button at its head puts it away again: the person is never left
+  // looking for how to close it.
+  let closable = $derived(
+    !inWork && !settings && ((away && peeking) || (!away && !hidden && columnAvoided())),
+  );
+  function closeColumn() {
+    tools.close();
+    if (away) {
+      pointerIn = false;
+      atEdge = false;
+      overCard = false;
+      toolWaiting = false;
+      endPeek();
+      return;
+    }
+    setMode("off");
+  }
+
   /** Long enough for the column to go and come back as the card. */
   const HIDING_SHOWN_MS = 1600;
 
@@ -623,6 +647,9 @@
       pageControls={!railed}
       search={!railed || inWork}
     />{/if}
+  {#if closable}<button type="button" class="sidebar-close" onclick={closeColumn}
+      ><Icon icon={Cancel01Icon} size={14} /><span>{m.sidebar_close()}</span></button
+    >{/if}
   <div
     bind:this={columns}
     class="sidebar-columns"
@@ -653,6 +680,32 @@
 </aside>
 
 <style>
+  .sidebar-close {
+    display: flex;
+    flex: none;
+    gap: 6px;
+    align-items: center;
+    justify-content: center;
+    margin: 8px 8px 4px;
+    height: 32px;
+    border: 0;
+    border-radius: var(--radius-capsule);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+    font-size: var(--text-label);
+    font-weight: 600;
+    cursor: default;
+  }
+
+  .sidebar-close:hover {
+    filter: brightness(1.08);
+  }
+
+  .sidebar-close:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
   /* A panel open in the column (the space switcher, the tray on the address,
      the profile's stack) is the one thing to read: whatever it lies over
      steps back under it, and comes forward again when it closes. */

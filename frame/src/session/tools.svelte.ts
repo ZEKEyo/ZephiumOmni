@@ -1,5 +1,5 @@
 import { surface as browser } from "$domain/surface";
-import { setPanelExtent } from "./sidebar-mode.svelte";
+import { columnAvoided, setPanelExtent } from "./sidebar-mode.svelte";
 import { events } from "$shared/ipc/native-events";
 export type ToolKind = "notes" | "tasks" | "ai" | "time" | "history" | "downloads" | "bookmarks";
 let tool = $state<ToolKind | null>(null);
@@ -11,7 +11,17 @@ let generation = 0;
 let initialized = false;
 let initializing: Promise<void> | null = null;
 export const activeTool = () => tool;
+/** Zephium Omni: the tools with a page of their own, which open as that page
+ *  while the column is out of the way, as Chrome opens History. */
+const PAGED = ["history", "downloads", "notes", "tasks", "time"] as const;
+const paged = (kind: ToolKind): kind is (typeof PAGED)[number] =>
+  (PAGED as readonly string[]).includes(kind);
 export function open(kind: ToolKind) {
+  if (columnAvoided() && paged(kind)) {
+    queued = null;
+    void browser.open(kind);
+    return;
+  }
   // Work keeps the column, so a tool opens beside its canvas; any other page gives way to Browse.
   const page = browser.currentPage();
   if (page !== null && page !== "work") {

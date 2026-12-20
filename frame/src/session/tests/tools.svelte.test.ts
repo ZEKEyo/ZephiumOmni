@@ -3,17 +3,22 @@ const host = vi.hoisted(() => ({
   page: null as string | null,
   open: vi.fn(),
   extent: vi.fn(),
+  avoided: false,
   stop: vi.fn(),
   listener: null as ((event: { payload: string }) => void) | null,
   listen: vi.fn(),
 }));
 vi.mock("$domain/surface", () => ({ surface: { currentPage: () => host.page, open: host.open } }));
-vi.mock("../sidebar-mode.svelte", () => ({ setPanelExtent: host.extent }));
+vi.mock("../sidebar-mode.svelte", () => ({
+  setPanelExtent: host.extent,
+  columnAvoided: () => host.avoided,
+}));
 vi.mock("$shared/ipc/native-events", () => ({ events: { uiCommand: { listen: host.listen } } }));
 beforeEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
   host.page = null;
+  host.avoided = false;
   host.listener = null;
   host.open.mockResolvedValue("deferred");
   host.listen.mockImplementation((listener: typeof host.listener) => {
@@ -34,6 +39,21 @@ it("opens at once and widens the column in the same step", async () => {
   expect(host.extent).toHaveBeenLastCalledWith(0);
   tools.dispose();
   expect(host.stop).toHaveBeenCalledOnce();
+});
+it("with the column out of the way, a tool with a page opens as that page", async () => {
+  const tools = await import("../tools.svelte");
+  await tools.init();
+  host.avoided = true;
+  for (const kind of ["history", "downloads", "notes", "tasks", "time"] as const) {
+    tools.open(kind);
+    expect(host.open).toHaveBeenLastCalledWith(kind);
+    expect(tools.activeTool()).toBeNull();
+  }
+  expect(host.extent).not.toHaveBeenCalled();
+  // Bookmarks has no page of its own: its panel still opens.
+  tools.open("bookmarks");
+  expect(tools.activeTool()).toBe("bookmarks");
+  tools.dispose();
 });
 it("the assistant takes a wider panel than a list, and gives it back on switching", async () => {
   const tools = await import("../tools.svelte");
