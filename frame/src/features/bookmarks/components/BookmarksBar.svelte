@@ -8,7 +8,15 @@
   import { surface } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { uiCommands } from "$domain/ui-commands";
-  import { openToolbarMenu, type ToolbarMenuRow } from "$session/toolbar-menu";
+  import {
+    folderMenuIcon,
+    holdMenu,
+    menuIcon,
+    openToolbarMenu,
+    pageMenuIcon,
+    toggleMenu,
+    type ToolbarMenuRow,
+  } from "$session/toolbar-menu";
   import * as tools from "$session/tools.svelte";
   import FavIcon from "$shared/ui/FavIcon";
   import Icon from "$shared/ui/Icon";
@@ -106,7 +114,9 @@
   function click(event: MouseEvent, item: BookmarkView) {
     if (item.url === null) {
       const target = event.currentTarget;
-      if (target instanceof HTMLElement) void openFolder(item, target.getBoundingClientRect());
+      if (!(target instanceof HTMLElement)) return;
+      const key = `bookmark-folder:${item.id}`;
+      toggleMenu(key, () => openFolder(item, target.getBoundingClientRect(), key));
       return;
     }
     open(item, event.ctrlKey || event.metaKey || event.shiftKey);
@@ -118,23 +128,41 @@
     open(item, true);
   }
 
-  function rowsFor(entries: readonly BookmarkView[], anchor: DOMRect): ToolbarMenuRow[] {
-    return entries.map((item) => ({
-      label: item.url === null ? `${item.title || m.bookmarks_untitled_folder()} ›` : item.title,
-      choose: () => (item.url === null ? void openFolder(item, anchor) : open(item, false)),
-    }));
+  // Folders show a folder and pages their site's icon, as in Chrome's
+  // bookmark menus. A folder opens in a menu of its own at the same place,
+  // which the button that opened the first one also closes.
+  function rowsFor(
+    entries: readonly BookmarkView[],
+    anchor: DOMRect,
+    key: string,
+  ): ToolbarMenuRow[] {
+    return entries.map((item) =>
+      item.url === null
+        ? {
+            label: `${item.title || m.bookmarks_untitled_folder()} ›`,
+            icon: folderMenuIcon(),
+            choose: () => holdMenu(key, openFolder(item, anchor, key)),
+          }
+        : {
+            label: item.title || item.url,
+            icon: menuIcon(favicons.mark(item.icon, item.url)?.image) ?? pageMenuIcon(),
+            choose: () => open(item, false),
+          },
+    );
   }
 
-  async function openFolder(folder: BookmarkView, anchor: DOMRect) {
+  async function openFolder(folder: BookmarkView, anchor: DOMRect, key: string) {
     const owner = profile;
     if (owner === null) return;
     const children = await list(owner, folder.id);
     if (children === null || owner !== profile) return;
     if (children.length === 0) {
-      openToolbarMenu(anchor, [{ label: m.bookmarks_empty_folder(), enabled: false, choose() {} }]);
+      await openToolbarMenu(anchor, [
+        { label: m.bookmarks_empty_folder(), enabled: false, choose() {} },
+      ]);
       return;
     }
-    openToolbarMenu(anchor, rowsFor(children, anchor));
+    await openToolbarMenu(anchor, rowsFor(children, anchor, key));
   }
 
   function openRest(event: MouseEvent) {
@@ -144,8 +172,11 @@
     const cut = [...row.children].flatMap((child, index) =>
       child.getBoundingClientRect().right > edge + 1 && shown[index] ? [shown[index]] : [],
     );
-    if (cut.length > 0)
-      openToolbarMenu(target.getBoundingClientRect(), rowsFor(cut, target.getBoundingClientRect()));
+    if (cut.length === 0) return;
+    const anchor = target.getBoundingClientRect();
+    toggleMenu("bookmarks-more", () =>
+      openToolbarMenu(anchor, rowsFor(cut, anchor, "bookmarks-more")),
+    );
   }
 
   function openOthers(event: MouseEvent) {
@@ -153,8 +184,10 @@
     if (!(target instanceof HTMLElement)) return;
     const anchor = target.getBoundingClientRect();
     // One import opens straight into its folder; several list theirs.
-    if (others.length === 1) void openFolder(others[0]!, anchor);
-    else if (others.length > 1) openToolbarMenu(anchor, rowsFor(others, anchor));
+    const key = "bookmarks-other";
+    if (others.length === 1) toggleMenu(key, () => openFolder(others[0]!, anchor, key));
+    else if (others.length > 1)
+      toggleMenu(key, () => openToolbarMenu(anchor, rowsFor(others, anchor, key)));
   }
 </script>
 

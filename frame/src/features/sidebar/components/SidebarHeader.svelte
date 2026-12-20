@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toggleMenu } from "$session/toolbar-menu";
   import * as m from "$shared/i18n/messages";
   import {
     ArrowLeft02Icon,
@@ -69,7 +70,7 @@
   let menuAnchor: DOMRect | null = null;
   function openSidebarMenu(event: MouseEvent) {
     const target = event.currentTarget;
-    if (!(target instanceof HTMLButtonElement)) return;
+    if (!(target instanceof HTMLButtonElement)) return null;
     const anchor = target.getBoundingClientRect();
     menuAnchor = anchor;
     const { siteProtected, canHide } = siteMenuState(blocker.status());
@@ -86,7 +87,7 @@
         icon: action.icon_rgba_base64,
         enabled: action.enabled,
       }));
-    void commands.sidebarMenuPopup(
+    return commands.sidebarMenuPopup(
       anchor.left,
       anchor.bottom,
       siteProtected,
@@ -152,7 +153,7 @@
             size={15}
             buttonSize={26}
             haspopup
-            onclick={openSidebarMenu}
+            onclick={(event: MouseEvent) => toggleMenu("sidebar", () => openSidebarMenu(event))}
           />{/if}
         {#if search}<SidebarSearch small />{/if}
       </div>{/if}

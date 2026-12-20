@@ -6,7 +6,7 @@
   import { webext } from "$domain/webext";
   import { tabs } from "$domain/tabs";
   import { surface } from "$domain/surface";
-  import { openToolbarMenu, type ToolbarMenuRow } from "$session/toolbar-menu";
+  import { openToolbarMenu, toggleMenu, type ToolbarMenuRow } from "$session/toolbar-menu";
   import IconButton from "$shared/ui/IconButton";
   import { PinnedExtensions } from "$features/extensions";
 
@@ -23,7 +23,7 @@
     const anchor = anchorOf(event);
     const profile = tabs.profile()?.id ?? null;
     const tab = tabs.activeId();
-    if (!anchor) return;
+    if (!anchor) return null;
     // Each extension once, by its icon and name, as Chrome's puzzle menu
     // lists them: choosing one runs it on this page. Pinning sits behind one
     // row below, a check mark per extension, so the list stays one row each.
@@ -67,12 +67,13 @@
     if (pins.length > 0) rows.push("separator", ...pins);
     if (rows.length > 0) rows.push("separator");
     rows.push({ label: m.webext_manage(), choose: () => void surface.open("extensions") });
-    openToolbarMenu(anchor, rows);
+    return openToolbarMenu(anchor, rows);
   }
 
   function openMenu(event: MouseEvent) {
     const anchor = anchorOf(event);
-    if (anchor) void commands.profileMenuPopup(anchor.left, anchor.bottom).catch(() => false);
+    if (!anchor) return null;
+    return commands.profileMenuPopup(anchor.left, anchor.bottom).catch(() => false);
   }
 </script>
 
@@ -85,7 +86,7 @@
       buttonSize={28}
       size={16}
       haspopup="menu"
-      onclick={openExtensions}
+      onclick={(event: MouseEvent) => toggleMenu("extensions", () => openExtensions(event))}
     />
   {/if}
   <IconButton
@@ -94,7 +95,7 @@
     buttonSize={28}
     size={16}
     haspopup="menu"
-    onclick={openMenu}
+    onclick={(event: MouseEvent) => toggleMenu("browser", () => openMenu(event))}
   />
 </div>
 

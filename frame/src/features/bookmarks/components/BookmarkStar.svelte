@@ -5,7 +5,7 @@
   import { surface } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { uiCommands } from "$domain/ui-commands";
-  import { openToolbarMenu } from "$session/toolbar-menu";
+  import { openToolbarMenu, toggleMenu } from "$session/toolbar-menu";
   import * as tools from "$session/tools.svelte";
   import IconButton from "$shared/ui/IconButton";
   import * as m from "$shared/i18n/messages";
@@ -91,9 +91,11 @@
     }
     const target = event.currentTarget;
     if (!(target instanceof HTMLElement)) return;
-    openToolbarMenu(target.getBoundingClientRect(), [
-      { label: m.bookmark_star_remove(), choose: () => void remove() },
-    ]);
+    toggleMenu("bookmark-star", () =>
+      openToolbarMenu(target.getBoundingClientRect(), [
+        { label: m.bookmark_star_remove(), choose: () => void remove() },
+      ]),
+    );
   }
 </script>
 

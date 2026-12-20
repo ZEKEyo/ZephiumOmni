@@ -206,9 +206,9 @@ export function openTabMenu(id: string, x: number, y: number) {
 
 /** What can be done about a tab's camera, microphone and sound, opened from
  *  its in-use indicator. */
-export function openMediaMenu(id: string, x: number, y: number) {
+export function openMediaMenu(id: string, x: number, y: number): Promise<boolean> {
   menuTarget = id;
-  void commands.tabMenuPopup(id, x, y, tabMenuContext(id, true));
+  return commands.tabMenuPopup(id, x, y, tabMenuContext(id, true)).catch(() => false);
 }
 
 /** The browser interface's own menu; `page` says a web page is in front. */

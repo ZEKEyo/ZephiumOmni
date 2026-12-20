@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toggleMenu } from "$session/toolbar-menu";
   import { shortcutPrefix, emptyShortcutBackspace } from "$shared/lib/search-shortcuts";
   import * as attention from "$session/attention.svelte";
   import * as m from "$shared/i18n/messages";
@@ -353,7 +354,7 @@
         capture={activeCapture}
         onOpen={(x, y) => {
           const id = tabs.activeId();
-          if (id !== null) tabs.openMediaMenu(id, x, y);
+          if (id !== null) toggleMenu(`media:${id}`, () => tabs.openMediaMenu(id, x, y));
         }}
       />
     {/if}
