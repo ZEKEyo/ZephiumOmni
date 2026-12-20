@@ -5,14 +5,16 @@ that adds a Chrome/Firefox-style layout: tabs in a row above the page, with
 back, forward, reload and the address field in a toolbar under them. It is
 not affiliated with the Zephium project.
 
-## Status (2026-12-19)
+## Status (2026-12-20)
 
-- Builds publish to `omni-latest` on every push. Run 50484819794 (toolbar
-  buttons, bookmarks bar, Classic browser switch, bindings drift job) passed.
-- The user tested that build and reported five issues; the next push fixes
-  them (bar import, window-button corner, pinning, tab row on browser pages,
-  intro sound). Run 50559037282 passed and published them; waiting for the
-  user's next test.
+- Builds publish to `omni-latest` on every push. Run 50559037282 (bar
+  import, window-button corner, pinning, tab row on browser pages, intro
+  sound) passed.
+- Second hand test: run 50583914991 carries the fixes (permission prompt
+  freeze, puzzle menu, pinned extensions on every page, star, Other
+  bookmarks, sidebar close button, tools as pages, Omni settings page).
+  It passed every job and published; the bindings job showed no drift for
+  the hand-written `ToolbarMenuEntry`. Waiting for the user's next test.
 
 ## Branches and remotes
 
@@ -64,8 +66,29 @@ not affiliated with the Zephium project.
   set_corner`, driven by `preference.ui.tab-layout`). `ui.window-controls`
   only matters with tabs in the sidebar.
 - The tab row stays over Settings, Extensions and other browser pages.
-- The puzzle menu pins and unpins extensions to the toolbar.
+- The puzzle menu lists each extension once (choosing runs it); a "Pin to
+  toolbar" submenu has a check row per extension. Native toolbar menus take
+  `ToolbarMenuEntry` rows (`checked`, `submenu`). Pinned extensions keep a
+  dimmed toolbar button on pages where they cannot run, and a toolbar popup
+  never brings the hidden sidebar out (no `holdWhilePopupOpen`).
 - Onboarding plays no intro sound.
+- `columnAvoided()` (`session/sidebar-mode.svelte.ts`): tabs above the page
+  or `sidebar.mode=off`. Then extension permission prompts hold
+  `holdChromeModal()` and stand centred over the window (a prompt in the
+  covered column froze the inert window before); page permission prompts use
+  native's window sheet (no `SidebarPagePermission` host); History,
+  Downloads, Notes, Tasks and Time open as pages (`session/tools.svelte.ts`);
+  a "Close sidebar" button heads the column whenever it comes out; Ctrl+D
+  does not open the bookmarks panel.
+- Bookmark star at the end of the address field (`BookmarkStar.svelte`,
+  search by URL then exact match; filled offers Remove).
+- The bookmarks bar keeps top-level "Imported from …" folders behind an
+  "Other bookmarks" button at its end.
+- Settings → "Zephium Omni Specific Settings" (`OmniPage.svelte`, its own
+  `omni` group first): Classic switch, layout settings, list of changes.
+  New fork settings go both on their own page and here.
+- `frame/bundle-budgets.json`: only the browser JS entry was raised
+  (520181), for the fork's startup chrome.
 
 ## Use it
 
@@ -92,8 +115,11 @@ upstream changes the tab strip, re-check `Shell.svelte` and `layout.rs`.
 ## Known gaps
 
 - Only Windows is built. The native layout has not been checked on macOS.
-- Page permission prompts still appear in the sidebar; with the sidebar put
-  away they show when it slides out.
+- Not done yet (user asked 2026-12-20): sidebar on the right side (native
+  layout), importing only extensions from Chrome/Firefox (Chrome: read the
+  profile's extension ids and open each Web Store listing; Firefox: match by
+  name), Bookmarks as a page instead of a sidebar panel, Settings' section
+  list still uses the sidebar column.
 - The address field's own tray (site info, blocker) still drops an HTML
   panel, which falls behind the page with tabs on top.
 - The sidebar head keeps its own back/forward/reload while it is visible.
