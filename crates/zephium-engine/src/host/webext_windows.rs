@@ -951,6 +951,7 @@ impl super::EngineHost {
             return;
         };
         let restore_focus = popup.window.restore_owner_focus();
+        let owner = popup.window.owner();
         drop(popup.escape);
         let ExtensionView {
             crash_observer,
@@ -975,6 +976,7 @@ impl super::EngineHost {
                 let _ = view.focus();
             }
         }
+        popup::release_owner(owner);
     }
 
     fn resize_windows_extension_popup(

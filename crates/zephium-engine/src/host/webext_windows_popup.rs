@@ -15,11 +15,26 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use zephium_core::geometry::Rect;
 
 pub(super) const BACKGROUND: (u8, u8, u8, u8) = (26, 26, 29, 255);
+/// Follows the foreground after the popup loses it, so a question WebView2
+/// asks over the popup does not close the popup under it.
+const FOLLOW_TIMER: usize = 2;
+const FOLLOW_FIRST_MS: u32 = 40;
+const FOLLOW_MS: u32 = 150;
+/// After a popup closes, how often and how many times to look for a browser
+/// window left disabled by a question that closed with it.
+const RELEASE_MS: u32 = 1000;
+const RELEASE_TICKS: u8 = 5;
+
+thread_local! {
+    /// The pending release check: its timer, the owner and the ticks left.
+    static RELEASE: Cell<Option<(usize, isize, u8)>> = const { Cell::new(None) };
+}
 pub(super) struct PopupWindow(pub(super) HWND, HWND, RECT, Cell<bool>);
 
 impl PopupWindow {
@@ -165,8 +180,12 @@ impl PopupWindow {
         // A slow-loading hidden popup must not activate after the user left.
         unsafe {
             let foreground = GetForegroundWindow();
-            foreground == self.0 || foreground == self.1
+            foreground == self.0 || foreground == self.1 || prompt_in_front(self.0)
         }
+    }
+
+    pub(super) fn owner(&self) -> HWND {
+        self.1
     }
 
     pub(super) fn cursor_on_anchor(&self) -> bool {
@@ -286,6 +305,139 @@ impl Drop for PopupWindow {
     }
 }
 
+/// True when `foreground` is a window of the browser's own, other than the
+/// popup and its owner: a question WebView2 asks over the popup, such as an
+/// extension asking for access to more sites.
+fn is_prompt(
+    popup: HWND,
+    owner: HWND,
+    foreground: HWND,
+    foreground_root: HWND,
+    owner_root: HWND,
+) -> bool {
+    !foreground.is_invalid()
+        && !owner.is_invalid()
+        && foreground != popup
+        && foreground != owner
+        && foreground_root == owner_root
+}
+
+fn prompt_in_front(popup: HWND) -> bool {
+    // SAFETY: plain window queries; every handle may already be gone.
+    unsafe {
+        let owner = GetWindow(popup, GW_OWNER).unwrap_or_default();
+        let foreground = GetForegroundWindow();
+        is_prompt(
+            popup,
+            owner,
+            foreground,
+            GetAncestor(foreground, GA_ROOTOWNER),
+            GetAncestor(owner, GA_ROOTOWNER),
+        )
+    }
+}
+
+/// The popup lost the foreground: close it, unless the foreground went to a
+/// question asked over it. Closing the popup then would close the question
+/// unanswered and can leave the browser window disabled.
+fn follow_foreground(hwnd: HWND) {
+    // SAFETY: our own timer on the popup's HWND.
+    unsafe {
+        if GetForegroundWindow() == hwnd {
+            let _ = KillTimer(Some(hwnd), FOLLOW_TIMER);
+            return;
+        }
+        if prompt_in_front(hwnd) && SetTimer(Some(hwnd), FOLLOW_TIMER, FOLLOW_MS, None) != 0 {
+            return;
+        }
+        let _ = KillTimer(Some(hwnd), FOLLOW_TIMER);
+    }
+    close(hwnd, true);
+}
+
+/// True when a visible window of the browser's own, other than `owner`,
+/// stands over it: a modal question the user can still see and answer.
+fn owned_window_visible(owner: HWND) -> bool {
+    unsafe extern "system" fn visit(window: HWND, data: LPARAM) -> windows::core::BOOL {
+        // SAFETY: `data` points at the state below for this call only.
+        let state = unsafe { &mut *(data.0 as *mut (HWND, bool)) };
+        // SAFETY: plain window queries.
+        let found = unsafe {
+            window != state.0
+                && IsWindowVisible(window).as_bool()
+                && GetAncestor(window, GA_ROOTOWNER) == state.0
+        };
+        if found {
+            state.1 = true;
+        }
+        (!found).into()
+    }
+    let mut state = (owner, false);
+    // SAFETY: the callback only reads windows and writes `state`, which
+    // outlives the call.
+    unsafe {
+        let _ = EnumWindows(Some(visit), LPARAM(std::ptr::from_mut(&mut state) as isize));
+    }
+    state.1
+}
+
+/// Re-enables `owner` when it is disabled and nothing it owns is visible: a
+/// question that closed with the popup took the window's input with it.
+/// True once there is nothing left to wait for.
+fn release(owner: HWND) -> bool {
+    // SAFETY: plain window queries on a handle that may already be gone.
+    unsafe {
+        if !IsWindow(Some(owner)).as_bool() || IsWindowEnabled(owner).as_bool() {
+            return true;
+        }
+        if owned_window_visible(owner) {
+            return false;
+        }
+        let _ = EnableWindow(owner, true);
+    }
+    true
+}
+
+unsafe extern "system" fn release_tick(_: HWND, _: u32, id: usize, _: u32) {
+    let Ok(Some((timer, owner, ticks))) = RELEASE.try_with(Cell::get) else {
+        return;
+    };
+    if timer != id {
+        return;
+    }
+    if release(HWND(owner as *mut _)) || ticks <= 1 {
+        // SAFETY: our own thread timer.
+        unsafe {
+            let _ = KillTimer(None, id);
+        }
+        let _ = RELEASE.try_with(|slot| slot.set(None));
+        return;
+    }
+    let _ = RELEASE.try_with(|slot| slot.set(Some((timer, owner, ticks - 1))));
+}
+
+/// After a popup closes, makes sure its owner still takes input: WebView2
+/// may have disabled it for a question asked over the popup.
+pub(super) fn release_owner(owner: HWND) {
+    if release(owner) {
+        return;
+    }
+    let pending = RELEASE.try_with(Cell::get).ok().flatten();
+    // SAFETY: a window-less timer on this UI thread with a fixed-ABI callback.
+    unsafe {
+        if let Some((timer, _, _)) = pending {
+            let _ = KillTimer(None, timer);
+        }
+        let timer = SetTimer(None, 0, RELEASE_MS, Some(release_tick));
+        let next = if timer == 0 {
+            None
+        } else {
+            Some((timer, owner.0 as isize, RELEASE_TICKS))
+        };
+        let _ = RELEASE.try_with(|slot| slot.set(next));
+    }
+}
+
 pub(super) fn close(hwnd: HWND, deactivated: bool) {
     if !super::super::dispatch::try_with(move |host| {
         if let Some(popup) = host
@@ -335,7 +487,17 @@ unsafe extern "system" fn window_proc(hwnd: HWND, message: u32, wp: WPARAM, lp: 
             close(hwnd, false);
             return LRESULT(0);
         }
-        WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => close(hwnd, true),
+        WM_TIMER if wp.0 == FOLLOW_TIMER => {
+            follow_foreground(hwnd);
+            return LRESULT(0);
+        }
+        WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize => {
+            // Decide once the foreground has settled on its new window.
+            // SAFETY: our own timer on the popup's HWND.
+            if unsafe { SetTimer(Some(hwnd), FOLLOW_TIMER, FOLLOW_FIRST_MS, None) } == 0 {
+                close(hwnd, true);
+            }
+        }
         _ => {}
     }
     // SAFETY: forward the unchanged native callback tuple.
@@ -399,6 +561,19 @@ mod tests {
             );
             assert_eq!((right.left, right.top), (px(730), px(424)));
         }
+    }
+    #[test]
+    fn only_another_window_of_the_browser_counts_as_a_question_over_the_popup() {
+        let window = |value: usize| HWND(value as *mut _);
+        let (popup, owner, none) = (window(1), window(2), HWND::default());
+        // WebView2's question, owned under the popup or the browser window.
+        assert!(is_prompt(popup, owner, window(3), owner, owner));
+        // The popup itself, its owner, another application or nothing.
+        assert!(!is_prompt(popup, owner, popup, owner, owner));
+        assert!(!is_prompt(popup, owner, owner, owner, owner));
+        assert!(!is_prompt(popup, owner, window(4), window(4), owner));
+        assert!(!is_prompt(popup, owner, none, none, owner));
+        assert!(!is_prompt(popup, none, window(3), none, none));
     }
     #[test]
     fn clamps_to_negative_coordinate_monitor_and_short_work_area() {
