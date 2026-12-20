@@ -66,7 +66,7 @@
   import { loadLibraryPage } from "$features/library";
   import { loadHistoryPage } from "$features/history";
   import { loadSourcePage } from "$features/source";
-  import { BookmarksBar, bookmarkReveal } from "$features/bookmarks";
+  import { BookmarksBar, BookmarkStar, bookmarkReveal } from "$features/bookmarks";
   import { loadTasksPage } from "$features/tasks";
   import { loadFocusCover, loadTimePage } from "$features/time";
   import { focus } from "$domain/time";
@@ -392,7 +392,9 @@
       if (command.id === "find.show") findInPage.show(tabs.activeId());
       if (command.id === "find.next") findInPage.step(true, tabs.activeId());
       if (command.id === "find.previous") findInPage.step(false, tabs.activeId());
-      if (command.id.startsWith("bookmark.added=")) {
+      // Zephium Omni: with the column out of the way, a bookmark just
+      // added shows in the address field's star and the bar instead.
+      if (command.id.startsWith("bookmark.added=") && !columnAvoided()) {
         bookmarkReveal.request(command.id.slice("bookmark.added=".length));
         toolHost.open("bookmarks");
       }
@@ -515,6 +517,7 @@
       <SiteDetails {page} {open} />
     {/snippet}
   </UtilityTray>
+  {#if addressOnTop}<BookmarkStar />{/if}
 {/snippet}
 
 <!-- The chrome view starts at the window's corner in every shape and draws

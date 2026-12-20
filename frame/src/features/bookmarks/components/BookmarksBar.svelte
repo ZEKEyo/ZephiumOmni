@@ -20,6 +20,12 @@
 
   let profile = $derived(tabs.profile()?.id ?? null);
   let items = $state.raw<BookmarkView[]>([]);
+  // What an import brought over beside the browser's own bar ("Imported
+  // from Firefox") waits behind one button at the row's end, as Chrome
+  // keeps "Other bookmarks" there; the row shows the rest.
+  const imported = (item: BookmarkView) => item.url === null && /^Imported from /.test(item.title);
+  let shown = $derived(items.filter((item) => !imported(item)));
+  let others = $derived(items.filter(imported));
   let loaded = $state(false);
   let row = $state<HTMLElement>();
   let overflowing = $state(false);
@@ -83,7 +89,7 @@
 
   // Whether some of the row is cut off, so the chevron offers the rest.
   $effect(() => {
-    void items;
+    void shown;
     const element = row;
     if (!element) return;
     const measure = () => (overflowing = element.scrollWidth > element.clientWidth + 1);
@@ -136,19 +142,28 @@
     if (!(target instanceof HTMLElement) || !row) return;
     const edge = row.getBoundingClientRect().right;
     const cut = [...row.children].flatMap((child, index) =>
-      child.getBoundingClientRect().right > edge + 1 && items[index] ? [items[index]] : [],
+      child.getBoundingClientRect().right > edge + 1 && shown[index] ? [shown[index]] : [],
     );
     if (cut.length > 0)
       openToolbarMenu(target.getBoundingClientRect(), rowsFor(cut, target.getBoundingClientRect()));
   }
+
+  function openOthers(event: MouseEvent) {
+    const target = event.currentTarget;
+    if (!(target instanceof HTMLElement)) return;
+    const anchor = target.getBoundingClientRect();
+    // One import opens straight into its folder; several list theirs.
+    if (others.length === 1) void openFolder(others[0]!, anchor);
+    else if (others.length > 1) openToolbarMenu(anchor, rowsFor(others, anchor));
+  }
 </script>
 
 <div class="bookmarks-bar" data-tauri-drag-region>
-  {#if loaded && items.length === 0}
+  {#if loaded && shown.length === 0}
     <p class="hint" data-tauri-drag-region>{m.bookmarks_bar_hint()}</p>
   {/if}
   <ul class="row" bind:this={row} aria-label={m.bookmarks_bar()}>
-    {#each items as item (item.id)}
+    {#each shown as item (item.id)}
       <li>
         <button
           type="button"
@@ -174,6 +189,13 @@
   {#if overflowing}
     <button type="button" class="mark more" aria-label={m.bookmarks_bar_more()} onclick={openRest}>
       <Icon icon={ArrowRight01Icon} size={14} />
+    </button>
+  {/if}
+  {#if others.length > 0}
+    <span class="rule" aria-hidden="true"></span>
+    <button type="button" class="mark others" aria-haspopup="menu" onclick={openOthers}>
+      <Icon icon={Folder01Icon} size={14} />
+      <span class="title">{m.bookmarks_other()}</span>
     </button>
   {/if}
 </div>
@@ -234,6 +256,14 @@
 
   .mark:active {
     background: var(--row-pressed);
+  }
+
+  .rule {
+    flex: none;
+    width: 1px;
+    height: 16px;
+    margin-inline: 2px;
+    background: var(--color-border);
   }
 
   .title {
