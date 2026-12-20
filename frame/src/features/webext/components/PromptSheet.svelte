@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
   import { onDestroy } from "svelte";
+  import { holdChromeModal } from "$domain/surface";
   import {
     COMPACT_WIDTH,
+    columnAvoided,
     effectiveWidth,
     expandBriefly,
     hasPanel,
@@ -15,13 +17,21 @@
   }: { labelledby: string; describedby: string; children: Snippet } = $props();
 
   const INSET = 8;
+  const CENTERED_WIDTH = 380;
 
   // The page is a native view drawn over the window, so a prompt in the
   // middle of it would sit underneath. It belongs to the sidebar instead: at
   // rail width the full column opens for it and folds away after, and beside
   // an open tool it covers the tool's panel.
-  const beside = hasPanel();
-  const restore = beside ? () => {} : expandBriefly();
+  //
+  // Zephium Omni: with the column out of the way (tabs above the page, or
+  // the sidebar switched off) the column is no place to ask. The rest of the
+  // window waits on the answer, so a prompt hidden behind the page left the
+  // browser stuck. Native takes the pages off the screen while the browser's
+  // own dialog is open, and the prompt stands in the middle of the window.
+  const centered = columnAvoided();
+  const beside = !centered && hasPanel();
+  const restore = centered ? holdChromeModal() : beside ? () => {} : expandBriefly();
   onDestroy(restore);
 
   const left = beside ? COMPACT_WIDTH + INSET : INSET;
@@ -33,8 +43,11 @@
   aria-labelledby={labelledby}
   aria-describedby={describedby}
   class="sheet prompt-sheet"
-  style:left={`${left}px`}
-  style:width={`${Math.max(effectiveWidth() - left - INSET, 220)}px`}
+  data-centered={centered || undefined}
+  style:left={centered ? undefined : `${left}px`}
+  style:width={centered
+    ? `min(${CENTERED_WIDTH}px, calc(100vw - ${INSET * 4}px))`
+    : `${Math.max(effectiveWidth() - left - INSET, 220)}px`}
 >
   {@render children()}
 </div>
@@ -64,6 +77,11 @@
     box-shadow: var(--shadow-overlay);
     text-align: start;
     animation: sheet-in var(--motion-slow) var(--ease-out) both;
+  }
+
+  .sheet[data-centered] {
+    left: 50%;
+    translate: -50% -50%;
   }
 
   @keyframes sheet-in {

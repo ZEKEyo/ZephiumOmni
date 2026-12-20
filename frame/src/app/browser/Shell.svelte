@@ -43,7 +43,11 @@
   import { selectionGlide } from "$features/tabs";
   import * as tabDrag from "$session/tab-drag.svelte";
   import { requestTab } from "$session/work-tab.svelte";
-  import { expanded as sidebarWidth, expandBriefly } from "$session/sidebar-mode.svelte";
+  import {
+    columnAvoided,
+    expanded as sidebarWidth,
+    expandBriefly,
+  } from "$session/sidebar-mode.svelte";
   import { uiCommands as ui } from "$domain/ui-commands";
   import { untrack, type Component, type Snippet } from "svelte";
   import { clearRequest } from "$domain/site-data";
@@ -564,7 +568,9 @@
                 trailing={addressTrailing}
               />{/if}
             <!-- Work floats its page over the whole window, sidebar included. -->
-            {#if !inWork}<SidebarPagePermission />{/if}
+            <!-- Zephium Omni: with the column out of the way, a page's
+                 question stands over the window instead (native's sheet). -->
+            {#if !inWork && !columnAvoided()}<SidebarPagePermission />{/if}
 
             <HidingBar />
             {#if splitting}<div class="flex shrink-0 items-center gap-1 px-3 pb-1">

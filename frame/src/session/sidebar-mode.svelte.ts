@@ -1,5 +1,6 @@
 import { commands } from "$shared/ipc/bindings";
 import { settle } from "$domain/operations";
+import { preferences } from "$domain/preferences";
 import { observe } from "$shared/lib/observe";
 
 /** Compact is the rail that Work, Tasks and tools put the column into; the
@@ -47,6 +48,14 @@ export const isHidden = () => (mode === "hidden" || mode === "off") && !held && 
 /** Zephium Omni: the column is switched off, so only a tool or a question
  *  brings its card out, never the pointer at the window's edge. */
 export const isOff = () => mode === "off";
+
+/** Zephium Omni: the column is out of the way, with tabs above the page or
+ *  switched off. Read from the stored choice, not from the shape the column
+ *  has for a moment. Then the browser's own questions stand over the
+ *  window, and its tools open as pages, instead of bringing the column out. */
+export const columnAvoided = () =>
+  preferences.value("sidebar.mode") === "off" ||
+  preferences.value("ui.tab-layout") === "horizontal";
 
 let fullColumnHolds = $state(0);
 export const fullColumnShown = () => fullColumnHolds > 0;
