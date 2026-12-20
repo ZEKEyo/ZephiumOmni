@@ -26,10 +26,23 @@
     const tab = tabs.activeId();
     if (!anchor) return;
     const rows: ToolbarMenuRow[] = [];
+    // Pinning, as Chrome's puzzle menu offers it: a pinned extension's
+    // button stands in the toolbar beside this one.
+    const pins: ToolbarMenuRow[] = [];
     if (profile !== null && tab !== null) {
       for (const action of extensions.activeActions(profile, tab)) {
-        const name =
-          action.label || webext.byInstall(action.runtime.install_id)?.name || m.webext_action();
+        const installed = webext.byInstall(action.runtime.install_id);
+        const name = action.label || installed?.name || m.webext_action();
+        if (installed) {
+          const pinned = installed.pinned;
+          const title = installed.name || name;
+          pins.push({
+            label: pinned
+              ? m.toolbar_unpin_extension({ name: title })
+              : m.toolbar_pin_extension({ name: title }),
+            choose: () => void webext.setPinned(installed.id, !pinned),
+          });
+        }
         rows.push({
           label: action.badge ? `${name} (${action.badge})` : name,
           icon: action.icon_rgba_base64,
@@ -43,6 +56,7 @@
         });
       }
     }
+    if (pins.length > 0) rows.push("separator", ...pins);
     if (rows.length > 0) rows.push("separator");
     rows.push({ label: m.webext_manage(), choose: () => void surface.open("extensions") });
     openToolbarMenu(anchor, rows);
