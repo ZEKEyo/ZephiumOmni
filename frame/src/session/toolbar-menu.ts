@@ -103,60 +103,6 @@ export function menuIcon(image: ImageData | null | undefined): string | null {
   return btoa(binary);
 }
 
-const drawn = new Map<string, string | null>();
-
-/** A 32×32 icon drawn once in a neutral grey that reads on light and dark
- *  menus alike. Null where there is no canvas to draw it on. */
-function drawnIcon(name: string, draw: (context: CanvasRenderingContext2D) => void): string | null {
-  if (drawn.has(name)) return drawn.get(name) ?? null;
-  let icon: string | null = null;
-  try {
-    const canvas = document.createElement("canvas");
-    canvas.width = 32;
-    canvas.height = 32;
-    const context = canvas.getContext("2d");
-    if (context) {
-      context.fillStyle = "#8a8f98";
-      context.strokeStyle = "#8a8f98";
-      context.lineWidth = 2.5;
-      draw(context);
-      icon = menuIcon(context.getImageData(0, 0, 32, 32));
-    }
-  } catch {
-    icon = null;
-  }
-  drawn.set(name, icon);
-  return icon;
-}
-
-/** Zephium Omni: a folder, for menu rows that open one. */
-export function folderMenuIcon(): string | null {
-  return drawnIcon("folder", (context) => {
-    context.beginPath();
-    context.roundRect(3, 6, 12, 6, 2);
-    context.fill();
-    context.beginPath();
-    context.roundRect(3, 9, 26, 18, 3);
-    context.fill();
-  });
-}
-
-/** Zephium Omni: a globe, for a page whose site's icon has not arrived. */
-export function pageMenuIcon(): string | null {
-  return drawnIcon("page", (context) => {
-    context.beginPath();
-    context.arc(16, 16, 12, 0, Math.PI * 2);
-    context.stroke();
-    context.beginPath();
-    context.ellipse(16, 16, 5, 12, 0, 0, Math.PI * 2);
-    context.stroke();
-    context.beginPath();
-    context.moveTo(4, 16);
-    context.lineTo(28, 16);
-    context.stroke();
-  });
-}
-
 /** Runs the row a relayed command names. False when it names none of the
  *  latest menu's rows. */
 export function chooseToolbarRow(command: string): boolean {
