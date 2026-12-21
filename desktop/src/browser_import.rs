@@ -296,6 +296,8 @@ pub(crate) struct ImportExtensionView {
     /// The Chrome Web Store lists it under the same id; otherwise it is found
     /// there by name.
     chrome_store: bool,
+    /// Enabled in the source profile, when known.
+    enabled: Option<bool>,
 }
 
 /// Zephium Omni: the extensions one profile of a source has, by name. Empty
@@ -328,6 +330,7 @@ pub(crate) async fn import_extensions(
         id: extension.id,
         name: extension.name,
         chrome_store: extension.chrome_store,
+        enabled: extension.enabled,
     })
     .collect()
 }

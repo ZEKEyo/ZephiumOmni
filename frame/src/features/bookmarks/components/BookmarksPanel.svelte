@@ -433,8 +433,13 @@
     </form>
   {/if}
 
-  {#if session.error === "unavailable" || session.error === "capacity"}
-    <EmptyState title={m.bookmarks_unavailable()} description={m.surface_retry()}>
+  {#if session.error === "unavailable" || session.error === "capacity" || session.error === "invalid"}
+    <EmptyState title={m.bookmarks_unavailable()} description={m.bookmarks_folder_failed()}>
+      {#snippet action()}<Button
+          size="compact"
+          pending={session.loading}
+          onclick={() => void session.retry()}>{m.panel_retry()}</Button
+        >{/snippet}
       {#snippet icon()}<Icon icon={Bookmark02Icon} size={22} />{/snippet}
     </EmptyState>
   {:else if session.empty}

@@ -57,7 +57,7 @@ const rows = (call: number) =>
 
 afterEach(() => vi.clearAllMocks());
 
-test("other bookmarks shows an import's folders as submenus holding their bookmarks", async () => {
+test("other bookmarks opens the only imported root directly and keeps nested folders", async () => {
   native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => answer(call));
   const screen = await render(BookmarksBar);
   await expect.element(screen.getByRole("button", { name: "Google" })).toBeVisible();
@@ -69,13 +69,28 @@ test("other bookmarks shows an import's folders as submenus holding their bookma
   await screen.getByRole("button", { name: "Other bookmarks" }).click();
   await vi.waitFor(() => expect(native.menu).toHaveBeenCalledOnce());
   expect(rows(0)).toEqual([
-    { label: "Recipes", submenu: "Bookmarks Menu", enabled: true },
-    { label: "Mozilla Firefox ›", submenu: "Bookmarks Menu", enabled: true },
+    { label: "Recipes", submenu: null, enabled: true },
+    { label: "Get Help", submenu: "Mozilla Firefox", enabled: true },
   ]);
+});
 
-  // A folder inside a submenu opens a menu of its own when chosen.
+test("large folders keep links past the native row limit", async () => {
+  native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => {
+    if (call.kind !== "list") return answer(call);
+    const items =
+      call.folder === null
+        ? [view("1", "Large", null, 70)]
+        : Array.from({ length: 70 }, (_, i) =>
+            view(String(i + 2), "Link " + i, "https://example.org/" + i),
+          );
+    return { kind: "listing", folder: call.folder, items, path: [] };
+  });
+  const screen = await render(BookmarksBar);
+  await screen.getByRole("button", { name: "Large" }).click();
+  await vi.waitFor(() => expect(native.menu).toHaveBeenCalledOnce());
+  expect(rows(0)).toHaveLength(64);
   const entries = native.menu.mock.calls[0]![0] as Entry[];
-  expect(chooseToolbarRow(`toolbar.menu=${entries[1]!.id}`)).toBe(true);
+  expect(chooseToolbarRow(`toolbar.menu=${entries[63]!.id}`)).toBe(true);
   await vi.waitFor(() => expect(native.menu).toHaveBeenCalledTimes(2));
-  expect(rows(1)).toEqual([{ label: "Get Help", submenu: null, enabled: true }]);
+  expect(rows(1).at(-1)?.label).toBe("Link 69");
 });

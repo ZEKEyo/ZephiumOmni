@@ -46,6 +46,19 @@ afterEach(() => {
   reveal.take();
 });
 
+test("retries a busy folder and keeps the requested destination after a failed read", async () => {
+  native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => answer(call));
+  const screen = await render(BookmarksPanel, { profile: "p", query: "" });
+  const folder = screen.getByRole("button", { name: /Reading/u }).first();
+  await expect.element(folder).toBeVisible();
+  native.call
+    .mockResolvedValueOnce({ kind: "error", error: "capacity" })
+    .mockResolvedValueOnce({ kind: "error", error: "unavailable" });
+  await folder.click();
+  await screen.getByRole("button", { name: "Try again" }).click();
+  await expect.element(screen.getByRole("button", { name: /Long read/u })).toBeVisible();
+});
+
 test("browses folders, opens links, and renames in place", async () => {
   native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => answer(call));
   const screen = await render(BookmarksPanel, { profile: "p", query: "" });

@@ -1062,6 +1062,31 @@ fn scoped_launcher_actions_reject_stale_requests_and_unoffered_actions() {
 }
 
 #[test]
+fn settings_keeps_focus_while_opening_store_tabs() {
+    let (mut shell, _, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let active = active_id(&screen);
+    shell.handle(Command::ShowBrowserPage(Some(crate::BrowserPage::Settings)));
+    let before = shell.items.view_ids().len();
+    for path in ["detail/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "search/example"] {
+        let opened = shell.handle_operation(Command::OpenUrl {
+            input: format!("https://chromewebstore.google.com/{path}"),
+            new_tab: true,
+        });
+        assert!(matches!(
+            opened.outcome,
+            OperationOutcome::Applied | OperationOutcome::Deferred
+        ));
+        assert_eq!(
+            shell.active_browser_page(),
+            Some(crate::BrowserPage::Settings)
+        );
+    }
+    assert_eq!(shell.windows.focused().unwrap().active, Some(active));
+    assert_eq!(shell.items.view_ids().len(), before + 2);
+}
+
+#[test]
 fn a_background_launcher_open_keeps_the_current_tab_and_the_search() {
     let (mut shell, _, screen) = setup();
     shell.handle(Command::Bootstrap);

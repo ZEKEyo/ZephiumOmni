@@ -7,6 +7,8 @@ import type {
 } from "$shared/ipc/bindings";
 import { commands } from "$shared/ipc/bindings";
 
+import { listFolder } from "./list-folder";
+
 const SEARCH_DEBOUNCE_MS = 160;
 /** Native bounds a search query by its UTF-8 length (MAX_QUERY_BYTES). */
 const MAX_QUERY_BYTES = 512;
@@ -41,6 +43,13 @@ export class BookmarksSession {
   /** The bookmark just added or revealed, drawn apart until it is used. */
   highlighted = $state<string | null>(null);
 
+  private failedRead: BookmarkCall | null = null;
+
+  retry() {
+    if (this.failedRead) return this.read(this.failedRead);
+    return this.refresh();
+  }
+
   private reads = 0;
   /** Writes native has answered; a read begun after one already shows it. */
   private settled = 0;
@@ -74,9 +83,11 @@ export class BookmarksSession {
     // native, so its reply needs no refresh.
     const basis = this.settled;
     this.loading = true;
-    const response = await this.call(call);
+    const response =
+      call.kind === "list" ? await listFolder(this.profile, call.folder) : await this.call(call);
     if (read !== this.reads) return;
     this.loading = false;
+    this.failedRead = response.kind === "error" ? call : null;
     if (response.kind === "listing") {
       this.error = null;
       this.folder = response.folder;

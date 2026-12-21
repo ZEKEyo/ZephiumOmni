@@ -8,6 +8,8 @@
     storePage,
     type ImportedExtension,
   } from "$domain/browser-import";
+  import { settle } from "$domain/operations";
+  import Checkbox from "$shared/ui/Checkbox";
   import { webext } from "$domain/webext";
   import { commands } from "$shared/ipc/bindings";
   import SettingsRow from "$shared/ui/SettingsRow";
@@ -39,7 +41,15 @@
   let shown = $derived(listed && listed.key === pick?.key ? listed.extensions : null);
   let looking = $state(false);
   let opened = $state.raw<string[]>([]);
+  let selected = $state.raw<string[]>([]);
+  let opening = $state(false);
+  let failed = $state(false);
   let request = 0;
+  let picked = $derived(
+    (shown ?? []).filter(
+      (item) => selected.includes(item.id) && !added(item.id) && storePage(item),
+    ),
+  );
 
   let status = $derived.by(() => {
     if (browserImport.found() === null) return m.import_looking();
@@ -50,6 +60,9 @@
   onMount(() => {
     if (browserImport.found() === null) void browserImport.detect();
     void webext.refresh().catch(() => {});
+    return () => {
+      request++;
+    };
   });
 
   async function look() {
@@ -60,10 +73,18 @@
     const extensions = await listExtensions(target.source, target.profile);
     if (ticket !== request) return;
     listed = { key: target.key, extensions };
+    selected = extensions
+      .filter((item) => item.enabled === true && !added(item.id) && storePage(item))
+      .map((item) => item.id);
+    opened = [];
+    failed = false;
     looking = false;
   }
 
   function choose(key: string) {
+    listed = null;
+    failed = false;
+    opening = false;
     chosen = key;
     request++;
     looking = false;
@@ -71,18 +92,37 @@
 
   const added = (id: string) => webext.list().some((extension) => extension.id === id);
 
-  function get(extension: ImportedExtension) {
-    const page = storePage(extension);
-    if (!page) return;
-    if (!opened.includes(extension.id)) opened = [...opened, extension.id];
-    void commands.browserOpenUrl(page, true).catch(() => {});
+  async function get(entries: ImportedExtension[]) {
+    if (opening || looking) return;
+    const ticket = request;
+    const owner = pick?.key;
+    opening = true;
+    failed = false;
+    for (const extension of entries) {
+      if (ticket !== request || owner !== pick?.key) break;
+      const page = storePage(extension);
+      if (!page || added(extension.id)) continue;
+      const result = await settle(commands.browserOpenUrl(page, true));
+      if (ticket !== request) return;
+      if (result.outcome !== "applied" && result.outcome !== "deferred") {
+        failed = true;
+        break;
+      }
+      if (!opened.includes(extension.id)) opened = [...opened, extension.id];
+      selected = selected.filter((id) => id !== extension.id);
+    }
+    if (ticket === request) opening = false;
   }
 </script>
 
 <SettingsRow title={m.omni_extensions_title()} description={status}>
   {#if pick}
-    <Button size="compact" variant="primary" pending={looking} onclick={() => void look()}
-      >{m.omni_extensions_find()}</Button
+    <Button
+      size="compact"
+      variant="primary"
+      pending={looking}
+      disabled={opening}
+      onclick={() => void look()}>{m.omni_extensions_find()}</Button
     >
   {/if}
 </SettingsRow>
@@ -101,17 +141,52 @@
   {#if shown.length === 0}
     <p class="none">{m.omni_extensions_none({ browser: pick.browser })}</p>
   {:else}
+    <div class="bulk">
+      <Button
+        size="compact"
+        variant="primary"
+        disabled={looking || opening || !picked.length}
+        onclick={() => void get(picked)}>{m.omni_extensions_bulk({ count: picked.length })}</Button
+      >
+    </div>
+    {#if failed}<p class="none" role="alert">{m.omni_extensions_failed()}</p>{/if}
     <ul class="extensions" aria-label={m.omni_extensions_list({ browser: pick.browser })}>
       {#each shown as extension (extension.id)}
+        {@const name = extension.name || m.omni_extensions_unnamed()}
         <li>
-          <span class="name">{extension.name || m.omni_extensions_unnamed()}</span>
+          {#if !added(extension.id) && storePage(extension)}
+            <Checkbox
+              label={name}
+              labelHidden
+              disabled={opening || looking}
+              checked={selected.includes(extension.id)}
+              onchange={(checked) =>
+                (selected = checked
+                  ? [...selected, extension.id]
+                  : selected.filter((id) => id !== extension.id))}
+            />
+          {/if}
+          <span class="name">{name}</span>
+          <span class="added"
+            >{extension.enabled === null
+              ? m.omni_extensions_unknown()
+              : extension.enabled
+                ? m.omni_extensions_enabled({ browser: pick.browser })
+                : m.omni_extensions_disabled({ browser: pick.browser })}</span
+          >
           {#if added(extension.id)}
             <span class="added">{m.omni_extensions_added()}</span>
           {:else if storePage(extension)}
             <Button
               size="compact"
               variant={opened.includes(extension.id) ? "ghost" : "secondary"}
-              onclick={() => get(extension)}
+              disabled={opening || looking}
+              onclick={() => void get([extension])}
+              onauxclick={(event) => {
+                if (event.button !== 1) return;
+                event.preventDefault();
+                void get([extension]);
+              }}
               >{opened.includes(extension.id)
                 ? m.omni_extensions_opened()
                 : extension.chromeStore
@@ -126,6 +201,12 @@
 {/if}
 
 <style>
+  .bulk {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 18px 12px;
+  }
+
   .none {
     margin: 0;
     padding: 0 18px 14px;

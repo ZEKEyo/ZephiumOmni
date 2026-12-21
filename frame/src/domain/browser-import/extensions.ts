@@ -8,6 +8,7 @@ export type ImportedExtension = {
   name: string;
   /** The Chrome Web Store lists it under the same id. */
   chromeStore: boolean;
+  enabled: boolean | null;
 };
 
 /** Browsers whose extensions Zephium can install: those built on Chromium. */
@@ -33,6 +34,8 @@ export async function listExtensions(source: string, profile: string) {
     id: extension.id,
     name: extension.name,
     chromeStore: extension.chrome_store,
+    enabled:
+      "enabled" in extension && typeof extension.enabled === "boolean" ? extension.enabled : null,
   }));
 }
 

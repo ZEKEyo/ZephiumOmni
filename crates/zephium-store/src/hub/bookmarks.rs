@@ -1591,6 +1591,24 @@ mod tests {
         // Folders list ahead of links, as everywhere on the top level.
         let listed = hub.bookmarks(profile, BookmarkRequest::Children { parent: None });
         assert_eq!(titles(listed), vec!["Work", "Firefox", "Mail"]);
+        // Walk both levels as the panel and bar do, including the breadcrumbs.
+        let BookmarkReply::Nodes(roots) =
+            hub.bookmarks(profile, BookmarkRequest::Children { parent: None })
+        else {
+            panic!("expected imported roots");
+        };
+        let children = |hub: &mut Hub, id| {
+            hub.bookmarks(profile, BookmarkRequest::Children { parent: Some(id) })
+        };
+        let BookmarkReply::Nodes(folders) = children(&mut hub, roots[1].id) else {
+            panic!("expected imported folders");
+        };
+        let menu = folders[0].id;
+        assert_eq!(titles(children(&mut hub, menu)), vec!["News"]);
+        assert_eq!(
+            titles(hub.bookmarks(profile, BookmarkRequest::Path { id: menu })),
+            vec!["Firefox", "Bookmarks Menu"]
+        );
         // Importing again adds nothing: the bar's links are matched on the
         // top level as the rest is in its folder.
         assert_eq!(

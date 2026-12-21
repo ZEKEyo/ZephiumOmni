@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { listFolder } from "../lib/list-folder";
   import { untrack } from "svelte";
   import { ArrowRight01Icon, Folder01Icon, Globe02Icon } from "@hugeicons/core-free-icons";
   import type { BookmarkView } from "$shared/ipc/bindings";
@@ -40,12 +41,8 @@
   let reads = 0;
 
   async function list(owner: string, folder: string | null): Promise<BookmarkView[] | null> {
-    try {
-      const response = await commands.bookmarkCall(owner, { kind: "list", folder });
-      return response.kind === "listing" ? response.items : null;
-    } catch {
-      return null;
-    }
+    const response = await listFolder(owner, folder);
+    return response.kind === "listing" ? response.items : null;
   }
 
   async function refresh() {
@@ -65,6 +62,8 @@
   // the window coming back: each may have changed what the bar shows.
   $effect(() => {
     void profile;
+    items = [];
+    loaded = false;
     untrack(() => void refresh());
   });
   let handled = 0;
@@ -171,14 +170,10 @@
     anchor: DOMRect,
     key: string,
   ): Promise<ToolbarMenuRow[]> {
-    const listed = entries.slice(0, MENU_ROWS);
-    const folders = listed.filter((item) => item.url === null).slice(0, SUBMENU_FOLDERS);
-    const inside = new Map(
-      await Promise.all(
-        folders.map(async (folder) => [folder.id, await list(owner, folder.id)] as const),
-      ),
-    );
-    let room = MENU_ROWS - listed.length;
+    const morePages = entries.length > MENU_ROWS;
+    const listed = entries.slice(0, morePages ? MENU_ROWS - 1 : MENU_ROWS);
+    let room = MENU_ROWS - listed.length - Number(morePages);
+    let previews = 0;
     const names: string[] = [];
     const rows: ToolbarMenuRow[] = [];
     for (const item of listed) {
@@ -186,7 +181,12 @@
         rows.push(pageRow(item));
         continue;
       }
-      const children = inside.get(item.id);
+      // Fetch previews one at a time and only when they could fit.
+      if (owner !== profile) return [];
+      const preview =
+        previews < SUBMENU_FOLDERS && Math.min(item.children, SUBMENU_ROWS + 1) <= room + 1;
+      if (preview) previews++;
+      const children = preview ? await list(owner, item.id) : null;
       if (!children) {
         rows.push(folderRow(item, anchor, key));
         continue;
@@ -221,14 +221,44 @@
           choose: () => holdMenu(key, openFolder(item, anchor, key)),
         });
     }
+    if (morePages) {
+      const rest = entries.slice(listed.length);
+      rows.push({
+        label: m.bookmarks_next_page({ count: rest.length }),
+        choose: () => holdMenu(key, openEntries(owner, rest, anchor, key)),
+      });
+    }
     return rows;
   }
 
-  async function openFolder(folder: BookmarkView, anchor: DOMRect, key: string) {
+  async function openFolder(folder: BookmarkView, anchor: DOMRect, key: string, unwrap = true) {
     const owner = profile;
     if (owner === null) return;
     const children = await list(owner, folder.id);
-    if (children === null || owner !== profile) return;
+    if (owner !== profile) return;
+    if (children === null) {
+      await openToolbarMenu(anchor, [
+        {
+          label: m.bookmarks_folder_failed(),
+          choose: () => {
+            if (owner === profile) holdMenu(key, openFolder(folder, anchor, key));
+          },
+        },
+      ]);
+      return;
+    }
+    // A single imported root often contains just "Other Bookmarks" or
+    // "Bookmarks Menu". Open its contents directly instead of a lone submenu.
+    if (
+      unwrap &&
+      key === "bookmarks-other" &&
+      imported(folder) &&
+      children.length === 1 &&
+      children[0]?.url === null
+    ) {
+      await openFolder(children[0], anchor, key, false);
+      return;
+    }
     if (children.length === 0) {
       await openToolbarMenu(anchor, [
         { label: m.bookmarks_empty_folder(), enabled: false, choose() {} },

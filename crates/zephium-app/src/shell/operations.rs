@@ -360,6 +360,13 @@ impl Shell {
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         };
+        // The extension picker stays open while the user queues store tabs.
+        if new_tab
+            && self.active_browser_page() == Some(crate::BrowserPage::Settings)
+            && input.starts_with("https://chromewebstore.google.com/")
+        {
+            return self.open_background_address(input);
+        }
         // Work hands an address back to Browse rather than opening it behind itself.
         if (self.active_browser_page() == Some(crate::BrowserPage::Work)
             || (new_tab && self.active_browser_page().is_some()))
@@ -535,6 +542,10 @@ impl Shell {
         else {
             return operation_result(OperationOutcome::Rejected, OperationReason::InvalidInput);
         };
+        self.open_background_address(input)
+    }
+
+    fn open_background_address(&mut self, input: String) -> OperationDisposition {
         let Some((profile, space)) = self
             .windows
             .focused()

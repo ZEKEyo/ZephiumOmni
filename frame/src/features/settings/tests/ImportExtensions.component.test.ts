@@ -30,10 +30,10 @@ const installed = (id: string): WebExtensionView => ({
 
 const native = vi.hoisted(() => ({
   list: vi.fn(async (_source: string, _profile: string) => [
-    { id: "a".repeat(32), name: "Alpha Blocker", chrome_store: true },
-    { id: "b".repeat(32), name: "Edge Only", chrome_store: false },
-    { id: "c".repeat(32), name: "Already Here", chrome_store: true },
-    { id: "d".repeat(32), name: "", chrome_store: false },
+    { id: "a".repeat(32), name: "Alpha Blocker", enabled: true, chrome_store: true },
+    { id: "b".repeat(32), name: "Edge Only", enabled: false, chrome_store: false },
+    { id: "c".repeat(32), name: "Already Here", enabled: true, chrome_store: true },
+    { id: "d".repeat(32), name: "", enabled: null, chrome_store: false },
   ]),
   open: vi.fn(async (_url: string, _newTab: boolean) => ({ operation_id: null, accepted: true })),
 }));
@@ -101,6 +101,38 @@ test("lists Chrome's extensions and opens each one in the Chrome Web Store", asy
     true,
   );
   expect(native.open).toHaveBeenCalledTimes(2);
+});
+
+test("selects enabled extensions only and opens the chosen store tabs", async () => {
+  provide([source("chrome", "Chrome")]);
+  const screen = await render(ImportExtensions);
+  await screen.getByRole("button", { name: "Find extensions" }).click();
+  await expect.element(screen.getByText("Disabled in Chrome")).toBeVisible();
+  await expect.element(screen.getByText("Status unknown")).toBeVisible();
+  await expect.element(screen.getByRole("checkbox", { name: "Alpha Blocker" })).toBeChecked();
+  const disabled = screen.getByRole("checkbox", { name: "Edge Only" });
+  await expect.element(disabled).not.toBeChecked();
+  await disabled.click();
+  await screen.getByRole("button", { name: "Open selected in new tabs (2)" }).click();
+  await vi.waitFor(() => expect(native.open).toHaveBeenCalledTimes(2));
+  expect(native.open.mock.calls.every(([, newTab]) => newTab)).toBe(true);
+  await expect
+    .element(screen.getByRole("button", { name: "Open selected in new tabs (0)" }))
+    .toBeDisabled();
+});
+
+test("middle click opens a new tab and a refusal leaves the selection intact", async () => {
+  provide([source("chrome", "Chrome")]);
+  const screen = await render(ImportExtensions);
+  await screen.getByRole("button", { name: "Find extensions" }).click();
+  native.open.mockResolvedValueOnce({ operation_id: null, accepted: false });
+  await screen.getByRole("button", { name: "Get" }).click({ button: "middle" });
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  expect(native.open).toHaveBeenCalledWith(
+    `https://chromewebstore.google.com/detail/${"a".repeat(32)}`,
+    true,
+  );
+  await expect.element(screen.getByRole("checkbox", { name: "Alpha Blocker" })).toBeChecked();
 });
 
 test("offers only browsers built on Chromium, one choice per profile", async () => {

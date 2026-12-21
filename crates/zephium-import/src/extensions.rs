@@ -29,6 +29,8 @@ pub struct ImportedExtension {
     /// The Chrome Web Store serves it under the same id. Another store's
     /// extension (Edge's, Opera's) has to be found there by name.
     pub chrome_store: bool,
+    /// None when the profile does not record a recognizable preference.
+    pub enabled: Option<bool>,
 }
 
 pub(crate) fn is_extension_id(id: &str) -> bool {
@@ -56,6 +58,21 @@ pub(crate) fn list(profile: &Path) -> Result<Vec<ImportedExtension>, ImportError
             found.push(extension);
         }
     }
+    if !found.is_empty() {
+        for file in ["Secure Preferences", "Preferences"] {
+            let Some(prefs) = read_json(&profile.join(file), 16 * 1024 * 1024) else {
+                continue;
+            };
+            let Some(settings) = prefs.pointer("/extensions/settings") else {
+                continue;
+            };
+            for extension in &mut found {
+                if extension.enabled.is_none() {
+                    extension.enabled = settings.get(&extension.id).and_then(enabled);
+                }
+            }
+        }
+    }
     found.sort_by_cached_key(|extension| {
         (
             extension.name.is_empty(),
@@ -64,6 +81,24 @@ pub(crate) fn list(profile: &Path) -> Result<Vec<ImportedExtension>, ImportError
         )
     });
     Ok(found)
+}
+
+/// Current Chromium uses disable reasons. Older profiles also record state.
+/// A missing reasons key is normal for an enabled installed extension.
+fn enabled(entry: &Value) -> Option<bool> {
+    let state = match entry.get("state") {
+        Some(value) => match value.as_u64()? {
+            0 => return Some(false),
+            1 => Some(true),
+            _ => return None,
+        },
+        None => None,
+    };
+    match entry.get("disable_reasons") {
+        Some(Value::Array(reasons)) => Some(reasons.is_empty()),
+        Some(mask) => Some(mask.as_u64()? == 0),
+        None => state.or_else(|| entry.get("manifest")?.as_object().map(|_| true)),
+    }
 }
 
 /// The newest version the browser unpacked, read from its manifest.
@@ -96,6 +131,7 @@ fn newest(dir: &Path, id: String) -> Option<ImportedExtension> {
         id,
         name: tidy(&name),
         chrome_store,
+        enabled: None,
     })
 }
 
@@ -209,11 +245,13 @@ mod tests {
                     id: a,
                     name: "Alpha Blocker".into(),
                     chrome_store: true,
+                    enabled: None,
                 },
                 ImportedExtension {
                     id: b,
                     name: "Zeta".into(),
                     chrome_store: true,
+                    enabled: None,
                 },
             ]
         );
@@ -266,6 +304,7 @@ mod tests {
                 id,
                 name: "Edge only".into(),
                 chrome_store: false,
+                enabled: None,
             }]
         );
     }
@@ -283,6 +322,39 @@ mod tests {
         assert_eq!(listed[0].id, named);
         assert_eq!(listed[1].id, unnamed);
         assert_eq!(listed[1].name, "");
+    }
+
+    #[test]
+    fn reads_enabled_state_from_the_selected_profile() {
+        let home = tempfile::tempdir().unwrap();
+        let profile = home.path();
+        let a = "a".repeat(32);
+        let b = "b".repeat(32);
+        for id in [&a, &b] {
+            package(profile, id, "1_0", r#"{"name":"Test"}"#);
+        }
+        let secure = serde_json::json!({"extensions":{"settings":{
+            (a.clone()): {"disable_reasons":[1]}
+        }}});
+        let prefs = serde_json::json!({"extensions":{"settings":{
+            (a): {"state":1}, (b): {"disable_reasons":[]}
+        }}});
+        std::fs::write(profile.join("Secure Preferences"), secure.to_string()).unwrap();
+        std::fs::write(profile.join("Preferences"), prefs.to_string()).unwrap();
+        let listed = list(profile).unwrap();
+        assert_eq!(listed[0].enabled, Some(false));
+        assert_eq!(listed[1].enabled, Some(true));
+    }
+
+    #[test]
+    fn handles_legacy_and_unrecognized_extension_preferences() {
+        use serde_json::json;
+        assert_eq!(enabled(&json!({"state":0})), Some(false));
+        assert_eq!(enabled(&json!({"state":1})), Some(true));
+        assert_eq!(enabled(&json!({"disable_reasons":4})), Some(false));
+        assert_eq!(enabled(&json!({"manifest":{"name":"Test"}})), Some(true));
+        assert_eq!(enabled(&json!({"disable_reasons":"bad"})), None);
+        assert_eq!(enabled(&json!({})), None);
     }
 
     #[test]
