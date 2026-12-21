@@ -234,15 +234,23 @@ fn a_backup_reads_the_bookmark_tree_and_every_visit_as_json() {
     let stored: zephium_core::backup::Stored =
         serde_json::from_str(&reply.recv().unwrap().unwrap()).unwrap();
     let marks = stored.bookmarks.unwrap();
+    // A seeding call that outlasted its wait can still land, leaving an empty
+    // second folder of the same name; the link is in the one it was given.
     let reading = marks
         .iter()
-        .find(|mark| mark.title == "Reading")
-        .expect("the folder");
+        .find(|mark| mark.title == "Reading" && !mark.children.is_empty())
+        .unwrap_or_else(|| panic!("the folder with its link, in {marks:?}"));
     assert_eq!(reading.url, None);
     assert_eq!(reading.children.len(), 1);
     assert_eq!(
         reading.children[0].url.as_deref(),
         Some("https://www.rust-lang.org/")
+    );
+    assert!(
+        marks
+            .iter()
+            .all(|mark| mark.url.as_deref() != Some("https://www.rust-lang.org/")),
+        "the link stays inside its folder"
     );
     let visits = stored.history.unwrap();
     assert_eq!(visits.len(), 250, "every visit, beyond one page of 200");
@@ -254,6 +262,9 @@ fn a_backup_reads_the_bookmark_tree_and_every_visit_as_json() {
 #[test]
 fn a_backup_reads_only_the_parts_asked_for() {
     let (mut shell, store, queue, _directory) = shell_over_real_store();
+    let profile = shell.windows.focused().unwrap().profile;
+    store.record_visit(profile, "https://a.example/".into(), "A".into());
+    assert!(store.flush_until(std::time::Instant::now() + std::time::Duration::from_secs(30)));
     let reply = exporting(
         &mut shell,
         ExportKind::Backup {
@@ -265,5 +276,7 @@ fn a_backup_reads_only_the_parts_asked_for() {
     let stored: zephium_core::backup::Stored =
         serde_json::from_str(&reply.recv().unwrap().unwrap()).unwrap();
     assert_eq!(stored.bookmarks, None);
-    assert_eq!(stored.history, Some(Vec::new()));
+    let visits = stored.history.unwrap();
+    assert_eq!(visits.len(), 1);
+    assert_eq!(visits[0].url, "https://a.example/");
 }
