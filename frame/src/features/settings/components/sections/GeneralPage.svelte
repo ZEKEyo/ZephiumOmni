@@ -4,6 +4,7 @@
   import ImportBrowserData from "../ImportBrowserData.svelte";
   import ImportExtensions from "../ImportExtensions.svelte";
   import ExportBrowserData from "../ExportBrowserData.svelte";
+  import BackupRestore from "../BackupRestore.svelte";
   import DownloadPreferences from "../DownloadPreferences.svelte";
   import LoginItemRow from "../LoginItemRow.svelte";
   import LanguageRow from "../LanguageRow.svelte";
@@ -73,4 +74,5 @@
   <ImportExtensions />
   <ExportBrowserData />
 </SettingsGroup>
+<SettingsGroup title={m.pref_general_backup()}><BackupRestore /></SettingsGroup>
 <DownloadPreferences />

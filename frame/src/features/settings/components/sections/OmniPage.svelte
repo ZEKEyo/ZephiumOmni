@@ -5,6 +5,7 @@
   import Select from "$shared/ui/Select";
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
+  import BackupRestore from "../BackupRestore.svelte";
   import ClassicPreset from "../ClassicPreset.svelte";
   import ImportExtensions from "../ImportExtensions.svelte";
   import PreferenceSelect from "../PreferenceSelect.svelte";
@@ -60,6 +61,8 @@
 </SettingsGroup>
 
 <SettingsGroup title={m.omni_extensions_title()}><ImportExtensions /></SettingsGroup>
+
+<SettingsGroup title={m.pref_general_backup()}><BackupRestore /></SettingsGroup>
 
 <SettingsGroup title={m.omni_group_changes()}>
   <ul class="omni-changes">

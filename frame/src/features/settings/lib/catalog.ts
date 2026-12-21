@@ -192,6 +192,12 @@ export const fields = {
     description: m.pref_general_export_help,
     initial: "",
   },
+  "general.backup": {
+    section: "general",
+    label: m.pref_general_backup,
+    description: m.pref_general_backup_help,
+    initial: "",
+  },
   "appearance.zoom": {
     section: "appearance",
     label: m.pref_zoom_default,
