@@ -705,6 +705,7 @@ fn native_windows_runtime_recovery() {
             h.windows_extensions.popup = Some(Popup {
                 runtime,
                 tab,
+                pageless: false,
                 window,
                 escape: None,
                 view: ExtensionView {

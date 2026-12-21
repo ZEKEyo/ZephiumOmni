@@ -2,7 +2,9 @@
 (() => {
   const manifest = chrome.runtime.getManifest();
   const action = chrome.action;
-  let windowId;
+  // Either one human window's tab, or no page at all (the new tab page and
+  // the browser's own pages), where the extension's default state applies.
+  let windowId, pageless = false;
   let running = false;
   let queued = false;
   // Package files are immutable for this manager's lifetime. Retain only the
@@ -44,16 +46,22 @@
     return result;
   }
   async function refresh() {
-    if (!action || !Number.isInteger(windowId)) return;
+    if (!action || (!pageless && !Number.isInteger(windowId))) return;
     if (running) { queued = true; return; }
     running = true;
     // Native queries can finish after the human switches tabs. Tag the whole
     // snapshot with its original binding so the host can reject stale results.
-    const requestedWindowId = windowId;
+    const requestedWindowId = pageless ? undefined : windowId;
+    const requestedPageless = pageless;
     try {
-      const tabs = await chrome.tabs.query({windowId: requestedWindowId});
-      if (tabs.length !== 1) throw new Error('Human controller identity unavailable');
-      const tabId = tabs[0].id;
+      let tabId;
+      if (!requestedPageless) {
+        const tabs = await chrome.tabs.query({windowId: requestedWindowId});
+        if (tabs.length !== 1) throw new Error('Human controller identity unavailable');
+        tabId = tabs[0].id;
+      }
+      // With no tab, each read returns the action's default.
+      const details = requestedPageless ? {} : {tabId};
       // Native metadata reads need no worker RPC. Reuse the last raster until
       // a per-tab icon changes or the observer reports a change, allowing idle workers
       // to sleep between real events. Clear before awaiting so a concurrent
@@ -64,8 +72,8 @@
       iconDirty = false;
       let failed = false;
       const [title, badge, popup, enabled, report] = await Promise.all([
-        action.getTitle({tabId}), action.getBadgeText({tabId}), action.getPopup({tabId}),
-        action.isEnabled(tabId), readIcon
+        action.getTitle(details), action.getBadgeText(details), action.getPopup(details),
+        requestedPageless ? action.isEnabled() : action.isEnabled(tabId), readIcon
           ? chrome.runtime.sendMessage({__zephiumActionSnapshot: true, tabId}).catch(() => { failed = true; return null; })
           : null
       ]);
@@ -77,18 +85,21 @@
         if (failed && failedReads < 2) iconDirty = true;
         iconTab = tabId;
       }
-      chrome.webview.postMessage(JSON.stringify({kind: 'action', windowId: requestedWindowId, tabId,
+      chrome.webview.postMessage(JSON.stringify({kind: 'action', windowId: requestedWindowId,
+        pageless: requestedPageless, tabId,
         title: (title || manifest.name || '').slice(0, 256), badge: (badge === ACTION_COUNT ? '' : badge || '').slice(0, 32),
         popup: (popup || '').slice(0, 2048), enabled, icon: actionPixels}));
     } catch (error) {
       if (++failedReads < 2) iconDirty = true;
-      chrome.webview.postMessage(JSON.stringify({kind: 'action-error', windowId: requestedWindowId, error: String(error).slice(0, 256)}));
+      chrome.webview.postMessage(JSON.stringify({kind: 'action-error', windowId: requestedWindowId,
+        pageless: requestedPageless, error: String(error).slice(0, 256)}));
     } finally {
       running = false;
       if (queued) { queued = false; void refresh(); }
     }
   }
-  window.__zephiumRefresh = id => { if (Number.isInteger(id)) { windowId = id; void refresh(); } };
+  window.__zephiumRefresh = id => { if (Number.isInteger(id)) { windowId = id; pageless = false; void refresh(); } };
+  window.__zephiumRefreshDefault = () => { windowId = undefined; pageless = true; void refresh(); };
   window.__zephiumClick = tabId => {
     if (!Number.isInteger(tabId)) return;
     chrome.runtime.sendMessage({__zephiumActionClick: true, tabId})

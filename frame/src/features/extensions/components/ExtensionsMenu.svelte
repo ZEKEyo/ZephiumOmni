@@ -18,9 +18,10 @@
 
   // Zephium Omni: the puzzle piece's list, drawn by the frame and held above
   // the page as browser dialogs are. Choosing an extension runs it on this
-  // page. One that cannot run here (the new tab page, the browser's own
-  // pages) opens its settings instead, so it is never a dead row. Each row's
-  // thumbtack pins it to the toolbar and leaves the list open.
+  // page. On the new tab page and the browser's own pages, one with a popup
+  // opens it; one that cannot run here (no popup, or turned off) opens its
+  // settings instead, so it is never a dead row. Each row's thumbtack pins it
+  // to the toolbar and leaves the list open.
   let { anchor, onclose }: { anchor: HTMLElement; onclose: () => void } = $props();
   let dialog: HTMLDialogElement;
 

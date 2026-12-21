@@ -37,7 +37,10 @@ struct ExtensionView {
 #[derive(Default)]
 struct Action {
     recovery: HostRecovery,
-    binding: Option<(ItemId, i64)>,
+    // The logical tab and its native window. No window: the tab has no web
+    // page (the new tab page, the browser's own pages), so the action shows
+    // its default state and its popup opens with no page bound.
+    binding: Option<(ItemId, Option<i64>)>,
     state: Option<ExtensionActionState>,
     popup: Option<String>,
     native_tab: Option<i64>,
@@ -191,6 +194,8 @@ impl WindowsExtensions {
 struct Popup {
     runtime: ExtensionRuntimeInstance,
     tab: ItemId,
+    // Opened over a tab with no web page.
+    pageless: bool,
     view: ExtensionView,
     window: popup::PopupWindow,
     escape: Option<popup::EscapeRegistration>,
@@ -791,7 +796,14 @@ impl super::EngineHost {
                 let Some((tab, window)) = action.binding else {
                     return;
                 };
-                if value["windowId"].as_i64() != Some(window) {
+                // Each snapshot names the binding it was read for, so a late
+                // one from before a tab switch cannot be taken for the next.
+                let pageless = value["pageless"] == true;
+                let current = match window {
+                    Some(window) => !pageless && value["windowId"].as_i64() == Some(window),
+                    None => pageless,
+                };
+                if !current {
                     return;
                 }
                 let icon = value["icon"]
@@ -822,7 +834,9 @@ impl super::EngineHost {
                     value["title"].as_str().unwrap_or(""),
                     value["badge"].as_str().unwrap_or(""),
                     icon,
-                    value["enabled"].as_bool().unwrap_or(false),
+                    // With no page, a click-to-run action has no tab to run
+                    // on; only one with a popup can do anything there.
+                    value["enabled"].as_bool().unwrap_or(false) && (!pageless || popup.is_some()),
                     popup.is_some(),
                     false,
                 ) else {
@@ -837,7 +851,7 @@ impl super::EngineHost {
                     return;
                 }
                 action.popup = popup;
-                action.native_tab = value["tabId"].as_i64();
+                action.native_tab = value["tabId"].as_i64().filter(|_| !pageless);
                 action.state = Some(state);
                 drop(action);
                 sink.emit(EngineEvent::ExtensionActionsInvalidated { profile });
@@ -901,21 +915,34 @@ impl super::EngineHost {
                 .extension_browser_surfaces
                 .get(&profile)
                 .ok_or(ExtensionActionRejection::TabUnavailable)?;
-            if surface.generation() != generation
-                || !surface.tabs().any(|candidate| candidate.id() == tab)
-                || self
+            let listed = surface.tabs().find(|candidate| candidate.id() == tab);
+            if surface.generation() != generation || listed.is_none() {
+                return Err(ExtensionActionRejection::TabUnavailable);
+            }
+            let view = self.views.get(&tab);
+            // The new tab page and the browser's own pages are tabs with no
+            // web page and no native view. Extensions show their default
+            // state there, as Chrome's toolbar does.
+            let pageless = view.is_none()
+                && listed.is_some_and(|entry| entry.url().is_none() && !entry.resident());
+            if !pageless
+                && self
                     .partitions
                     .get(&tab)
                     .is_none_or(|partition| partition.profile() != profile)
             {
                 return Err(ExtensionActionRejection::TabUnavailable);
             }
-            let view = self
-                .views
-                .get(&tab)
-                .ok_or(ExtensionActionRejection::TabDiscarded)?;
-            let window = extension_window(view)
-                .map_err(|_| ExtensionActionRejection::NativeAdmissionFailed)?;
+            let window = match view.map(extension_window) {
+                Some(Ok(window)) => Some(window),
+                Some(Err(_)) => return Err(ExtensionActionRejection::NativeAdmissionFailed),
+                None if pageless => None,
+                None => return Err(ExtensionActionRejection::TabDiscarded),
+            };
+            let refresh = match window {
+                Some(window) => format!("window.__zephiumRefresh?.({window})"),
+                None => "window.__zephiumRefreshDefault?.()".to_owned(),
+            };
             let mut states = Vec::new();
             for ((owner, _), install) in &self.windows_extensions.installs {
                 if *owner != profile {
@@ -926,16 +953,14 @@ impl super::EngineHost {
                     if action.binding != Some((tab, window)) {
                         action.state = None;
                         action.popup = None;
+                        action.native_tab = None;
                     }
                     action.binding = Some((tab, window));
                     if let Some(state) = &action.state {
                         states.push(state.clone());
                     }
                 }
-                let _ = install
-                    .bridge
-                    .view
-                    .evaluate_script(&format!("window.__zephiumRefresh?.({window})"));
+                let _ = install.bridge.view.evaluate_script(&refresh);
             }
             ExtensionActionSnapshot::new(profile, tab, generation, states)
                 .map_err(|_| ExtensionActionRejection::InvalidRequest)
@@ -1036,12 +1061,18 @@ impl super::EngineHost {
             .extension_browser_surfaces
             .get(&surface.profile())
             .and_then(|surface| surface.tabs().find(|tab| tab.id() == popup.tab));
-        if !surface
-            .windows()
-            .iter()
-            .any(|window| window.active() == Some(popup.tab))
-            || next.is_none_or(|tab| !tab.resident() || tab.loading())
-            || next.and_then(|tab| tab.url()) != previous.and_then(|tab| tab.url())
+        let changed = if popup.pageless {
+            // It stays while its tab still has no web page.
+            next.is_none_or(|tab| tab.resident() || tab.url().is_some())
+        } else {
+            next.is_none_or(|tab| !tab.resident() || tab.loading())
+                || next.and_then(|tab| tab.url()) != previous.and_then(|tab| tab.url())
+        };
+        if changed
+            || !surface
+                .windows()
+                .iter()
+                .any(|window| window.active() == Some(popup.tab))
         {
             self.close_windows_extension_popup();
         }
@@ -1091,6 +1122,30 @@ impl super::EngineHost {
                 && popup.view.view.webview().as_raw() == features.opener.webview.as_raw()
                 && unsafe { GetForegroundWindow() == popup.window.0 }
         });
+        if let Some(popup) = popup.filter(|popup| popup.pageless) {
+            // Over a tab with no page there is no page to adopt a new window
+            // from, so a web link from the popup opens as an ordinary new tab.
+            let tab = popup.tab;
+            let web = url::Url::parse(url).is_ok_and(|target| {
+                target.scheme() != "about" && zephium_core::navigation::is_allowed(&target)
+            });
+            let active = self
+                .extension_browser_surfaces
+                .get(&profile)
+                .is_some_and(|surface| {
+                    surface
+                        .windows()
+                        .iter()
+                        .any(|window| window.active() == Some(tab))
+                });
+            if web && active {
+                self.sink.emit(EngineEvent::NewWindowRequested {
+                    id: tab,
+                    url: url.to_owned(),
+                });
+            }
+            return wry::NewWindowResponse::Deny;
+        }
         let (source, opener_window) = if let Some(popup) = popup {
             (popup.tab, popup.window.0)
         } else {
@@ -1221,18 +1276,25 @@ impl super::EngineHost {
             .state
             .as_ref()
             .ok_or(ExtensionActionRejection::ActionUnavailable)?;
-        if state.revision() != request.action_revision()
-            || action.binding.map(|(tab, _)| tab) != Some(request.tab())
-        {
+        let (bound, window_id) = action
+            .binding
+            .ok_or(ExtensionActionRejection::ActionUnavailable)?;
+        if state.revision() != request.action_revision() || bound != request.tab() {
             return Err(ExtensionActionRejection::ActionUnavailable);
         }
         if !state.is_enabled() {
             return Err(ExtensionActionRejection::ActionDisabled);
         }
-        let native_tab = action
-            .native_tab
-            .ok_or(ExtensionActionRejection::TabUnavailable)?;
+        // A tab with no page (no native window) has no native tab either.
+        let native_tab = action.native_tab;
+        if window_id.is_some() && native_tab.is_none() {
+            return Err(ExtensionActionRejection::TabUnavailable);
+        }
         let Some(url) = action.popup.clone() else {
+            // With no page, a click-to-run action has no tab to run on.
+            let Some(native_tab) = native_tab.filter(|_| window_id.is_some()) else {
+                return Err(ExtensionActionRejection::ActionDisabled);
+            };
             action.open_request = Some((
                 request.tab(),
                 std::time::Instant::now() + std::time::Duration::from_secs(5),
@@ -1246,10 +1308,6 @@ impl super::EngineHost {
                 .map_err(|_| ExtensionActionRejection::NativeAdmissionFailed)?;
             return Ok(ExtensionActionSettlement::Dispatched);
         };
-        let window_id = action
-            .binding
-            .ok_or(ExtensionActionRejection::TabUnavailable)?
-            .1;
         let extension_id = install.id.clone();
         drop(action);
         if self
@@ -1283,12 +1341,21 @@ impl super::EngineHost {
         {
             return Err(ExtensionActionRejection::PopupCapacityExceeded);
         }
-        let view = self
-            .views
-            .get(&request.tab())
-            .ok_or(ExtensionActionRejection::TabDiscarded)?;
-        if extension_window(view).ok() != Some(window_id) {
-            return Err(ExtensionActionRejection::TabUnavailable);
+        match window_id {
+            Some(window_id) => {
+                let view = self
+                    .views
+                    .get(&request.tab())
+                    .ok_or(ExtensionActionRejection::TabDiscarded)?;
+                if extension_window(view).ok() != Some(window_id) {
+                    return Err(ExtensionActionRejection::TabUnavailable);
+                }
+            }
+            // The tab has gained a page since its snapshot: await the next.
+            None if self.views.contains_key(&request.tab()) => {
+                return Err(ExtensionActionRejection::TabUnavailable);
+            }
+            None => {}
         }
         let resource = self
             .native_resources
@@ -1307,11 +1374,14 @@ impl super::EngineHost {
             .get(&profile)
             .cloned()
             .ok_or(ExtensionActionRejection::RuntimeUnavailable)?;
-        let initialization = zephium_webext::windows::POPUP_TARGET_SCRIPT.replace(
-            "__ZEPHIUM_BINDING__",
-            &json!({"extensionId":extension_id,"tabId":native_tab,"windowId":window_id})
-                .to_string(),
-        );
+        let binding = match (window_id, native_tab) {
+            (Some(window_id), Some(native_tab)) => {
+                json!({"extensionId":extension_id,"tabId":native_tab,"windowId":window_id})
+            }
+            _ => json!({"extensionId":extension_id,"pageless":true}),
+        };
+        let initialization = zephium_webext::windows::POPUP_TARGET_SCRIPT
+            .replace("__ZEPHIUM_BINDING__", &binding.to_string());
         let base = format!("chrome-extension://{extension_id}/");
         let navigation_base = base.clone();
         let burst = Cell::new((std::time::Instant::now(), 0u8));
@@ -1435,6 +1505,7 @@ impl super::EngineHost {
         self.windows_extensions.popup = Some(Popup {
             runtime,
             tab: request.tab(),
+            pageless: window_id.is_none(),
             window,
             escape: escape.ok(),
             view: ExtensionView {

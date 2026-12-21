@@ -39,6 +39,8 @@ jobs:
       - run: pnpm --dir frame run check
       - run: pnpm --dir frame run build
       - run: pnpm --dir frame run check:styles
+      # The Windows extension helper scripts (toolbar state, popup binding).
+      - run: node --test "crates/zephium-webext/src/windows/*.test.mjs"
 
   layout-tests:
     name: Layout tests (Windows)

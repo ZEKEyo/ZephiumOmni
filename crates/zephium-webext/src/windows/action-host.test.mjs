@@ -9,15 +9,18 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 function fixture({defaultIcon} = {}) {
   const queries = [], messages = [], window = {};
   const cost = {fetches: 0, decodes: 0, canvases: 0, closes: 0};
-  const state = {icon: null, perTabIcons: false, failFetch: false, snapshots: 0, listener: null, report: null, title: 'Fixture', badge: ''};
+  const state = {icon: null, perTabIcons: false, failFetch: false, snapshots: 0, listener: null, report: null, title: 'Fixture', badge: '',
+    popup: '', enabled: true, reads: []};
   const chrome = {
     runtime: {id: 'fixture', getURL: path => `chrome-extension://fixture${path}`,
       getManifest: () => ({name: 'Fixture', action: {default_icon: defaultIcon}}),
       sendMessage: async () => { state.snapshots++; return state.report ? await state.report() : {icon: state.icon, perTabIcons: state.perTabIcons}; },
       onMessage: {addListener: listener => { state.listener = listener; }}},
     tabs: {query: query => new Promise((resolve, reject) => queries.push({query, resolve, reject}))},
-    action: {getTitle: async () => state.title, getBadgeText: async () => state.badge,
-      getPopup: async () => '', isEnabled: async () => true},
+    action: {getTitle: async details => { state.reads.push(['title', details]); return state.title; },
+      getBadgeText: async details => { state.reads.push(['badge', details]); return state.badge; },
+      getPopup: async details => { state.reads.push(['popup', details]); return state.popup; },
+      isEnabled: async (...args) => { state.reads.push(['enabled', ...args]); return state.enabled; }},
     webview: {postMessage: message => messages.push(JSON.parse(message))}
   };
   const document = {createElement: () => {
@@ -191,4 +194,56 @@ test('the declarativeNetRequest count placeholder is never shown as a badge', as
   assert.equal((await refresh()).badge, '');
   state.badge = '12';
   assert.equal((await refresh(11)).badge, '12');
+});
+
+test('a tab with no page reads the default action without querying a window', async () => {
+  const {window, queries, messages, state} = fixture({defaultIcon: 'first.png'});
+  state.popup = 'popup.html';
+  window.__zephiumRefreshDefault();
+  await settle();
+  assert.equal(queries.length, 0);
+  const snapshot = messages.at(-1);
+  assert.equal(snapshot.kind, 'action');
+  assert.equal(snapshot.pageless, true);
+  assert.equal(snapshot.windowId, undefined);
+  assert.equal(snapshot.tabId, undefined);
+  assert.equal(snapshot.popup, 'popup.html');
+  assert.equal(snapshot.icon[0], 1);
+  // The script's objects come from another realm; compare their values.
+  assert.deepEqual(JSON.parse(JSON.stringify(state.reads)), [['title', {}], ['badge', {}], ['popup', {}], ['enabled']]);
+});
+
+test('moving between a tab and no page tags each snapshot with its own binding', async () => {
+  const {window, queries, messages} = fixture();
+  window.__zephiumRefresh(10);
+  window.__zephiumRefreshDefault();
+  assert.equal(queries.length, 1);
+  queries[0].resolve([{id: 100}]);
+  await settle();
+  await settle();
+  const [bound, pageless] = messages.filter(message => message.kind === 'action');
+  assert.equal(bound.windowId, 10);
+  assert.equal(bound.pageless, false);
+  assert.equal(bound.tabId, 100);
+  assert.equal(pageless.windowId, undefined);
+  assert.equal(pageless.pageless, true);
+  assert.equal(queries.length, 1);
+  window.__zephiumRefresh(20);
+  assert.equal(queries.length, 2);
+  assert.equal(queries[1].query.windowId, 20);
+  queries[1].resolve([{id: 200}]);
+  await settle();
+  assert.equal(messages.at(-1).pageless, false);
+  assert.equal(messages.at(-1).windowId, 20);
+});
+
+test('a per-tab icon is not reused for a tab with no page', async () => {
+  const {window, refresh, state, messages} = fixture({defaultIcon: 'first.png'});
+  state.perTabIcons = true;
+  await refresh(10);
+  assert.equal(state.snapshots, 1);
+  window.__zephiumRefreshDefault();
+  await settle();
+  assert.equal(state.snapshots, 2);
+  assert.equal(messages.at(-1).pageless, true);
 });
