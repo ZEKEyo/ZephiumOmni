@@ -61,6 +61,8 @@ jobs:
       - run: cargo test --locked -p xtask updater_sign
       - run: cargo test -p tauri-plugin-updater --lib --locked
       - run: cargo test --locked -p zephium-core preferences
+      - run: cargo test --locked -p zephium-core backup
+      - run: cargo test --locked -p zephium-app shell::tests::export
       - run: cargo test --locked -p zephium-core audio
       - run: cargo test --locked -p zephium-app -- _awake keeps_running
       - run: cargo test --locked -p zephium-app shell::tests::tabs
@@ -110,7 +112,7 @@ jobs:
             frame/src/shared/ipc/
             bindings.diff
       # Native menu labels must match their English messages; the fork renames some.
-      - run: cargo test --locked -p zephium-desktop -- menu_text login_item updates
+      - run: cargo test --locked -p zephium-desktop -- menu_text login_item updates backup
 
   installer:
     name: Windows installer
@@ -181,6 +183,8 @@ jobs:
   publish:
     name: Publish omni-latest
     needs: [frame, layout-tests, installer]
+    # A run started by hand on another branch checks and builds it only.
+    if: github.ref == 'refs/heads/omni'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
