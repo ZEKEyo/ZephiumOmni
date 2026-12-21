@@ -1,16 +1,18 @@
-import { expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import "$styles/global.css";
-import type { ToolbarMenuEntry, WebExtensionView } from "$shared/ipc/bindings";
+import type { WebExtensionView } from "$shared/ipc/bindings";
 import { preferences } from "$domain/preferences";
 import { webext } from "$domain/webext";
-import { chooseToolbarRow } from "$session/toolbar-menu";
 import ToolbarActions from "../ToolbarActions.svelte";
 
 const native = vi.hoisted(() => ({
-  menu: vi.fn(async (_rows: ToolbarMenuEntry[]) => true),
+  menu: vi.fn(async (_rows: unknown[]) => true),
   pin: vi.fn(),
+  options: vi.fn(async (_id: string) => ({ status: "ok" as const, data: null })),
+  invoke: vi.fn(async (..._args: unknown[]) => {}),
+  actions: [] as unknown[],
   modal: vi.fn(async (_open: boolean) => {}),
   settings: new Map([["ui.extension-order", "install-9,install-b,install-a"]]),
 }));
@@ -27,6 +29,7 @@ vi.mock("$shared/ipc/bindings", async () => {
       ],
     }),
     webExtensionSetPinned: native.pin,
+    webExtensionOpenOptions: native.options,
     toolbarMenuPopup: native.menu,
     chromeModal: native.modal,
     settingGet: async (key: string) => native.settings.get(key) ?? null,
@@ -36,6 +39,32 @@ vi.mock("$shared/ipc/bindings", async () => {
     },
     searchShortcutDefaults: async () => [],
   });
+});
+vi.mock("$domain/tabs", () => ({
+  tabs: { profile: () => ({ id: "profile" }), activeId: () => "tab" },
+}));
+vi.mock("$domain/extensions", () => ({
+  extensions: {
+    activeActions: () => native.actions,
+    isInvoking: () => false,
+    invoke: native.invoke,
+  },
+}));
+
+const action = (id: string, enabled = true) => ({
+  runtime: { install_id: `install-${id}`, generation: "g" },
+  revision: "r1",
+  label: `Extension ${id}`,
+  badge: "",
+  unread_badge: false,
+  enabled,
+  presents_popup: true,
+  icon_rgba_base64: null,
+});
+
+afterEach(() => {
+  native.actions = [];
+  vi.clearAllMocks();
 });
 
 function extension(id: string, pinned: boolean): WebExtensionView {
@@ -55,14 +84,62 @@ function extension(id: string, pinned: boolean): WebExtensionView {
     access: "all",
     sites: [],
     site_scoped: false,
-    has_options: false,
+    has_options: id === "a" || id === "b",
     held_update: null,
     sideloaded: false,
     pinned,
   };
 }
 
-test("the puzzle menu keeps the same list open across pin, unpin and refusal", async () => {
+test("on a browser page each extension opens its settings instead of resting greyed out", async () => {
+  await webext.refresh();
+  const screen = await render(ToolbarActions);
+  const puzzle = screen.getByRole("button", { name: "Extensions", exact: true });
+  await puzzle.click();
+  const panel = screen.getByRole("dialog", { name: "Extensions" });
+  await expect.element(panel).toBeVisible();
+  expect(native.modal).toHaveBeenLastCalledWith(true);
+  const row = panel.getByRole("button", { name: /^Extension a\b.*run on this page/u });
+  await expect.element(row).toBeEnabled();
+  await row.click();
+  expect(native.options).toHaveBeenCalledWith("extension-a");
+  expect(native.invoke).not.toHaveBeenCalled();
+  await expect.element(panel).not.toBeInTheDocument();
+  await expect.element(puzzle).toHaveFocus();
+  expect(native.modal).toHaveBeenLastCalledWith(false);
+  expect(native.menu).not.toHaveBeenCalled();
+});
+
+test("on a web page choosing an extension runs it and its gear opens its settings", async () => {
+  native.actions = [action("a"), action("b", false)];
+  await webext.refresh();
+  const screen = await render(ToolbarActions);
+  const puzzle = screen.getByRole("button", { name: "Extensions", exact: true });
+  await puzzle.click();
+  const panel = screen.getByRole("dialog", { name: "Extensions" });
+  await expect.element(panel).toBeVisible();
+  // Ones that can act on this page come first.
+  const names = [...panel.element().querySelectorAll(".name")].map((name) => name.textContent);
+  expect(names.slice(0, 3)).toEqual(["Extension a", "Extension b", "Extension 0"]);
+  await panel.getByRole("button", { name: "Extension a", exact: true }).click();
+  expect(native.invoke).toHaveBeenCalledWith(
+    "profile",
+    "tab",
+    expect.objectContaining({ runtime: { install_id: "install-a", generation: "g" } }),
+    expect.any(DOMRect),
+  );
+  await expect.element(panel).not.toBeInTheDocument();
+  await puzzle.click();
+  await screen.getByRole("button", { name: "Extension a settings" }).click();
+  expect(native.options).toHaveBeenLastCalledWith("extension-a");
+  // An action switched off on this page opens settings instead.
+  await puzzle.click();
+  await screen.getByRole("button", { name: /^Extension b\b.*run on this page/u }).click();
+  expect(native.options).toHaveBeenLastCalledWith("extension-b");
+  expect(native.invoke).toHaveBeenCalledOnce();
+});
+
+test("the pin list from the puzzle panel stays open across pin, unpin and refusal", async () => {
   await webext.refresh();
   await preferences.init();
   onTestFinished(() => preferences.dispose());
@@ -70,9 +147,9 @@ test("the puzzle menu keeps the same list open across pin, unpin and refusal", a
   const screen = await render(ToolbarActions);
   const puzzle = screen.getByRole("button", { name: "Extensions", exact: true });
   await puzzle.click();
-  expect(native.menu.mock.calls[0]![0]).toHaveLength(64);
-  const row = native.menu.mock.calls[0]![0].find((item) => item.label === "Pin to toolbar")!;
-  expect(chooseToolbarRow("toolbar.menu=" + row.id)).toBe(true);
+  const panel = screen.getByRole("dialog", { name: "Extensions" });
+  await panel.getByRole("button", { name: "Pin to toolbar" }).click();
+  await expect.element(panel).not.toBeInTheDocument();
   const list = screen.getByRole("dialog", { name: "Pin to toolbar" });
   await expect.element(list).toBeVisible();
   const original = list.element();
@@ -102,7 +179,7 @@ test("the puzzle menu keeps the same list open across pin, unpin and refusal", a
   // Pinned rows follow the saved toolbar order (9, b, a), not install order.
   await expect.poll(order).toEqual(["Extension b", "Extension a", ...numbered]);
   expect(list.element()).toBe(original);
-  expect(native.menu).toHaveBeenCalledOnce();
+  expect(native.menu).not.toHaveBeenCalled();
   // A keyboard toggle moves the row to the pinned group and keeps focus on it.
   const ninth = list.getByRole("checkbox", { name: "Extension 9", exact: true });
   ninth.element().focus();

@@ -7,6 +7,7 @@
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
   import * as m from "$shared/i18n/messages";
+  import { openExtensionSettings } from "../lib/extension-settings";
   import { inToolbarOrder, TOOLBAR_ORDER_KEY } from "../lib/toolbar-order";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { holdWhilePopupOpen } from "$session/popup-hold";
@@ -191,10 +192,14 @@
     {@attach scrollable ? scrollWithWheel : undefined}
   >
     {#each buttons as { id, action, installed }, index (id)}
-      {@const name = action
-        ? action.label || installed?.name || m.webext_action()
-        : m.toolbar_extension_resting({ name: installed?.name ?? "" })}
-      {@const inactive = !action?.enabled || extensions.isInvoking(id)}
+      {@const runs = action?.enabled === true}
+      {@const busy = extensions.isInvoking(id)}
+      {@const inactive = !runs || busy}
+      <!-- In the toolbar, one that cannot run on this page opens its settings. -->
+      {@const name =
+        runs || !toolbar || !installed
+          ? action?.label || installed?.name || m.webext_action()
+          : m.toolbar_extension_settings_here({ name: installed.name })}
       <button
         type="button"
         class="pin"
@@ -202,9 +207,9 @@
         class:landing={destination === index && drag.item !== id}
         title={name}
         aria-label={name}
-        aria-haspopup={action?.presents_popup ? "dialog" : undefined}
+        aria-haspopup={runs && action?.presents_popup ? "dialog" : undefined}
         disabled={!toolbar && inactive}
-        aria-disabled={inactive || undefined}
+        aria-disabled={(toolbar ? busy : inactive) || undefined}
         aria-keyshortcuts={toolbar ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
         data-pinned-extension={id}
         onpointerdown={(event) => begin(event, id)}
@@ -214,7 +219,9 @@
         onlostpointercapture={drag.cancel}
         onkeydown={(event) => keydown(event, id, index)}
         onclick={(event) => {
-          if (!drag.absorbClick() && action && !inactive) invoke(event, action);
+          if (drag.absorbClick()) return;
+          if (action && !inactive) invoke(event, action);
+          else if (toolbar && !runs && installed) void openExtensionSettings(installed);
         }}
         oncontextmenu={(event) => action && openMenu(event, action)}
       >

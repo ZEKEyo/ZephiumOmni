@@ -17,6 +17,7 @@ const native = vi.hoisted(() => ({
     return { accepted: true, operation_id: null };
   }),
   invoke: vi.fn(async (..._args: unknown[]) => {}),
+  options: vi.fn(async (_id: string) => true),
 }));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
@@ -36,10 +37,13 @@ vi.mock("$domain/webext", () => ({
     list: () =>
       native.pinned.map((install_id) => ({
         install_id,
+        id: `ext-${install_id}`,
         name: "Extension " + install_id,
         pinned: true,
         enabled: true,
+        has_options: true,
       })),
+    openOptions: native.options,
     byInstall: (install: string) => ({
       name: `Extension ${install}`,
       pinned: native.pinned.includes(install),
@@ -107,6 +111,24 @@ test("the toolbar reorders active and resting pins without invoking them and res
   expect(ids()).toEqual([c, b, a]);
   await pin(a).click();
   expect(native.invoke).toHaveBeenCalledOnce();
+});
+
+test("a pinned extension that cannot run on this page opens its settings when clicked", async () => {
+  const [a, b] = ["5", "6"].map((id) => id.padStart(26, "0")) as [string, string];
+  native.order = "";
+  native.actions = [action(a)];
+  native.pinned = [a, b];
+  await preferences.init();
+  const screen = await render(PinnedExtensions, { toolbar: true });
+  const resting = screen.getByRole("button", { name: new RegExp(`${b}.*run on this page`) });
+  await expect.element(resting).toBeEnabled();
+  await expect.element(resting).not.toHaveAttribute("aria-disabled");
+  await resting.click();
+  expect(native.options).toHaveBeenCalledWith(`ext-${b}`);
+  expect(native.invoke).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: `Extension ${a}` }).click();
+  expect(native.invoke).toHaveBeenCalledOnce();
+  expect(native.options).toHaveBeenCalledOnce();
 });
 
 test("three pins fit beside New tab at the minimum expanded sidebar width", async () => {

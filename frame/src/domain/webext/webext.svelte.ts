@@ -207,9 +207,10 @@ export async function setAccess(id: string, mode: string, sites: string[] = []):
   await refresh();
 }
 
-export async function openOptions(id: string): Promise<void> {
+export async function openOptions(id: string): Promise<boolean> {
   const result = await commands.webExtensionOpenOptions(id);
   if (result.status !== "ok") failure = result.error;
+  return result.status === "ok";
 }
 
 export async function retry(extension: WebExtensionView): Promise<void> {
