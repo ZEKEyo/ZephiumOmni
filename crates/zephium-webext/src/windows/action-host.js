@@ -10,6 +10,10 @@
   let cachedPath, cachedPixels;
   let iconDirty = true, iconTab, perTabIcons = false, actionPixels = null, failedReads = 0;
   const iconPath = value => typeof value === 'string' ? value : value?.[32] || value?.[48] || value?.[16];
+  // Chromium answers getBadgeText with this token when the badge shows the
+  // declarativeNetRequest match count and the extension lacks feedback access.
+  // Only Chromium's own toolbar can draw that count, so show no badge.
+  const ACTION_COUNT = '<<declarativeNetRequestActionCount>>';
   async function pixels(icon) {
     const imageData = icon?.data && icon.width > 0 && icon.height > 0 && icon.width <= 128 && icon.height <= 128 && icon.data.length === icon.width * icon.height * 4;
     let url;
@@ -74,7 +78,7 @@
         iconTab = tabId;
       }
       chrome.webview.postMessage(JSON.stringify({kind: 'action', windowId: requestedWindowId, tabId,
-        title: (title || manifest.name || '').slice(0, 256), badge: (badge || '').slice(0, 32),
+        title: (title || manifest.name || '').slice(0, 256), badge: (badge === ACTION_COUNT ? '' : badge || '').slice(0, 32),
         popup: (popup || '').slice(0, 2048), enabled, icon: actionPixels}));
     } catch (error) {
       if (++failedReads < 2) iconDirty = true;

@@ -9,14 +9,14 @@ const settle = () => new Promise(resolve => setImmediate(resolve));
 function fixture({defaultIcon} = {}) {
   const queries = [], messages = [], window = {};
   const cost = {fetches: 0, decodes: 0, canvases: 0, closes: 0};
-  const state = {icon: null, perTabIcons: false, failFetch: false, snapshots: 0, listener: null, report: null, title: 'Fixture'};
+  const state = {icon: null, perTabIcons: false, failFetch: false, snapshots: 0, listener: null, report: null, title: 'Fixture', badge: ''};
   const chrome = {
     runtime: {id: 'fixture', getURL: path => `chrome-extension://fixture${path}`,
       getManifest: () => ({name: 'Fixture', action: {default_icon: defaultIcon}}),
       sendMessage: async () => { state.snapshots++; return state.report ? await state.report() : {icon: state.icon, perTabIcons: state.perTabIcons}; },
       onMessage: {addListener: listener => { state.listener = listener; }}},
     tabs: {query: query => new Promise((resolve, reject) => queries.push({query, resolve, reject}))},
-    action: {getTitle: async () => state.title, getBadgeText: async () => '',
+    action: {getTitle: async () => state.title, getBadgeText: async () => state.badge,
       getPopup: async () => '', isEnabled: async () => true},
     webview: {postMessage: message => messages.push(JSON.parse(message))}
   };
@@ -183,4 +183,12 @@ test('missing and broken package icons stay quiet across tab switches after boun
     for (let i = 0; i < 50; i++) await refresh(10 + i % 2);
     assert.equal(state.snapshots, defaultIcon ? 2 : 1);
   }
+});
+
+test('the declarativeNetRequest count placeholder is never shown as a badge', async () => {
+  const {refresh, state} = fixture();
+  state.badge = '<<declarativeNetRequestActionCount>>';
+  assert.equal((await refresh()).badge, '');
+  state.badge = '12';
+  assert.equal((await refresh(11)).badge, '12');
 });
