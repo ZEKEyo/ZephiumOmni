@@ -13,6 +13,10 @@ import AddressFieldHost from "./AddressFieldHost.svelte";
 
 const native = vi.hoisted(() => ({
   defaultZoom: "100",
+  list: vi.fn(async () => ({
+    status: "ok" as const,
+    data: [] as import("$shared/ipc/bindings").WebExtensionView[],
+  })),
   page: null as string | null,
   edit: vi.fn(async () => true),
   run: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
@@ -49,7 +53,7 @@ vi.mock("$shared/ipc/bindings", async () => {
         suggestions: null,
       },
     ],
-    webExtensionList: async () => ({ status: "ok" as const, data: [] }),
+    webExtensionList: native.list,
     tabsBootstrap: async () => {},
     runCommand: native.run,
     launcherEdit: native.edit,
@@ -107,6 +111,53 @@ test("a Web Store listing leaves installation to the in-page button", async () =
   );
   expect(webext.isAvailable()).toBe(true);
   expect(screen.container.querySelector("[data-extension-store-install]")).toBeNull();
+});
+
+test("installed listings show only a confirmation after an in-page removal request", async () => {
+  const id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  native.list.mockResolvedValueOnce({
+    status: "ok",
+    data: [
+      {
+        id,
+        name: "Fixture",
+        profile_id: "p",
+        install_id: "i",
+        version: "1.0",
+        description: "",
+        enabled: true,
+        icon: null,
+        state: "running",
+        error: null,
+        warnings: [],
+        limitations: [],
+        access: "all",
+        sites: [],
+        site_scoped: false,
+        has_options: false,
+        held_update: null,
+        sideloaded: false,
+        pinned: false,
+      },
+    ],
+  });
+  await webext.refresh();
+  const stop = await webext.listenForStoreClicks();
+  try {
+    const { screen } = await field({}, { url: "https://chromewebstore.google.com/detail/" + id });
+    const duplicate = screen.getByRole("button", { name: /Remove from Zephium/u });
+    const confirmation = screen.getByRole("group", { name: "Remove Fixture and its data?" });
+    await expect.element(duplicate).not.toBeInTheDocument();
+    await expect.element(confirmation).not.toBeInTheDocument();
+    emitNativeEvent("webExtensionStoreClicked", { tab_id: tabs.activeId()!, extension_id: id });
+    await expect.element(confirmation).toBeVisible();
+    await screen.getByRole("button", { name: "Keep" }).click();
+    await expect.element(confirmation).not.toBeInTheDocument();
+    await expect.element(duplicate).not.toBeInTheDocument();
+  } finally {
+    stop();
+    await webext.refresh();
+  }
 });
 
 test("a click on a page's address edits it here, and only the shortcut opens the launcher", async () => {
