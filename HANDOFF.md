@@ -31,6 +31,58 @@ not affiliated with the Zephium project.
   folders, chevron, Other bookmarks, sidebar menu and media menu.
 - Bookmark menus show a drawn folder icon for folders and the site's
   favicon (or a drawn globe) for pages.
+- Run 50617912883 (head 035a1728e) passed every job and published to
+  `omni-latest`. The user's hand test: Close sidebar, ⋮ toggling and the
+  permission window now work.
+- Fourth round (2026-12-20), from that test:
+  - Other bookmarks opened a one-row menu with no title. Its menu now builds
+    one level of native submenus (`menuRows` in `BookmarksBar.svelte`, up to
+    64 rows, 24 per submenu, "Show all N in this folder" past that); deeper
+    folders open their own menu.
+  - Blank favicons on the bar and tabs: canvases drawn while the window was
+    hidden came back empty. `shared/lib/repaint.ts` `keepPainted` repaints on
+    `contextrestored`, visibility, focus, `pageshow` and the next frame
+    (`FavIcon.svelte`, `ExtensionActionIcon.svelte`).
+  - "Zephium" became "Zephium Omni" in English messages, window titles,
+    native menus, command titles and the Windows "Run at login" value
+    (`login_item::claim`). Service names (Zephium AI, account, servers) and
+    the new-tab wordmark keep "Zephium". The volume mixer's
+    "msedgewebview2"/"Unknown app" comes from WebView2's audio process and
+    cannot be renamed.
+  - RawShuffle could not tell which tab was in front: WebView2 reports the
+    focused page. A tab chosen in the top tab row now gets keyboard focus
+    (`tabs_focus_page` → `Command::FocusPage` → `focus_active_page`).
+  - Extensions from another browser: `zephium_import::extensions` reads a
+    Chromium profile's `Extensions` folder (names from `_locales`, no themes
+    or apps, `chrome_store` from `update_url`); `ImportExtensions.svelte`
+    (General page and the Omni page) opens each Chrome Web Store listing,
+    or a store search by name for another store's extension.
+  - Self-update: the fork has its own updater key (private key and password
+    in the repo secrets `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`; the user's
+    copy is in `%USERPROFILE%\.tauri\zephium-omni-updater.key*`). Builds are
+    versioned `<desktop version>-omni.<run number>`, signed, and published
+    with `latest.json` on `omni-latest`; `updates.rs` admits
+    `app.zephium.omni`. Omni versions link to the fork's release page.
+  - "Allow downloads from this site" (and the other address-field request
+    cards: sign-in, pop-ups, external apps) dropped from the toolbar's
+    address field and sat behind the page under the bookmarks bar. With
+    `columnAvoided()` `PageRequestCard.svelte` now stands centred and holds
+    `holdChromeModal()`.
+  - YouTube autoplay paused every few songs with the window in the
+    background: sleeping tabs suspended a hidden tab as soon as the speaker
+    hid (2 s after sound stopped), which can fall between two tracks.
+    `TabAudio::heard_recently` keeps a page that made sound in the last
+    `RECENTLY_AUDIBLE` (60 s) running, as Chrome does. Workaround for older
+    builds: Settings → Performance, turn off sleeping tabs.
+  - Not fixed: RawShuffle replays about a second of the current song before
+    the next. Its `enforceStartZeroIfNeeded` (`page-bridge.js`) treats 1.2 s
+    after a skip as "on the new track" even when the old video still plays,
+    and seeks that one to 0:00; slower track changes in WebView2 hit that.
+    The fix belongs in RawShuffle; not changed without the user's go-ahead.
+  - Component tests on this PC: Work test files can close the test browser
+    (`WorkEnvironmentWorkspace`, `WorkSaveNote`), and `SidebarResizeHandle`
+    fails to import since upstream 70cfe231d (its `$shared/platform` mock
+    lacks `IS_WINDOWS`).
 
 ## Branches and remotes
 
@@ -52,11 +104,13 @@ not affiliated with the Zephium project.
 - Identity `app.zephium.omni` / "Zephium Omni"
   (`desktop/tauri.omni.conf.json`, admitted in `zephium-private-fs` and
   `zephium-store`). It installs beside official Zephium with its own profile
-  and never auto-updates (`desktop/src/updates.rs` only updates `app.zephium`).
+  and updates itself only from the fork's own feed and key
+  (`tauri.omni.conf.json` `plugins.updater`).
 - `.github/workflows/omni.yml` checks the interface, runs the layout tests
-  and builds the Windows installer on every push to `omni`, then publishes
-  it as the `omni-latest` release. Upstream workflows are disabled in the
-  fork.
+  and builds the signed Windows installer on every push to `omni`, then
+  publishes it with its `.sig` and `latest.json` as the `omni-latest`
+  release. Upstream workflows are disabled in the fork. Losing the updater
+  key means installed builds can't update until reinstalled by hand.
 - English setting labels mention the address bar.
 - Settings → Tabs: Page edges (`ui.page-edges`, native drops the window
   padding and squares page corners), Bookmarks bar (`ui.bookmarks-bar`,
@@ -132,10 +186,9 @@ upstream changes the tab strip, re-check `Shell.svelte` and `layout.rs`.
 
 - Only Windows is built. The native layout has not been checked on macOS.
 - Not done yet (user asked 2026-12-20): sidebar on the right side (native
-  layout), importing only extensions from Chrome/Firefox (Chrome: read the
-  profile's extension ids and open each Web Store listing; Firefox: match by
-  name), Bookmarks as a page instead of a sidebar panel, Settings' section
-  list still uses the sidebar column.
+  layout), Bookmarks as a page instead of a sidebar panel, Settings' section
+  list still uses the sidebar column, Firefox extensions (no install path in
+  WebView2), extension keyboard shortcuts (`commands`) are untested.
 - The address field's own tray (site info, blocker) still drops an HTML
   panel, which falls behind the page with tabs on top.
 - The sidebar head keeps its own back/forward/reload while it is visible.
