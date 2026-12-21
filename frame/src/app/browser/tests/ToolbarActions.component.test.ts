@@ -118,9 +118,6 @@ test("on a web page choosing an extension runs it and its gear opens its setting
   await puzzle.click();
   const panel = screen.getByRole("dialog", { name: "Extensions" });
   await expect.element(panel).toBeVisible();
-  // Ones that can act on this page come first.
-  const names = [...panel.element().querySelectorAll(".name")].map((name) => name.textContent);
-  expect(names.slice(0, 3)).toEqual(["Extension a", "Extension b", "Extension 0"]);
   await panel.getByRole("button", { name: "Extension a", exact: true }).click();
   expect(native.invoke).toHaveBeenCalledWith(
     "profile",
@@ -139,7 +136,7 @@ test("on a web page choosing an extension runs it and its gear opens its setting
   expect(native.invoke).toHaveBeenCalledOnce();
 });
 
-test("the pin list from the puzzle panel stays open across pin, unpin and refusal", async () => {
+test("each row’s thumbtack pins it in place, and the list sorts pinned first", async () => {
   await webext.refresh();
   await preferences.init();
   onTestFinished(() => preferences.dispose());
@@ -147,44 +144,50 @@ test("the pin list from the puzzle panel stays open across pin, unpin and refusa
   const screen = await render(ToolbarActions);
   const puzzle = screen.getByRole("button", { name: "Extensions", exact: true });
   await puzzle.click();
-  const panel = screen.getByRole("dialog", { name: "Extensions" });
-  await panel.getByRole("button", { name: "Pin to toolbar" }).click();
-  await expect.element(panel).not.toBeInTheDocument();
-  const list = screen.getByRole("dialog", { name: "Pin to toolbar" });
+  const list = screen.getByRole("dialog", { name: "Extensions" });
   await expect.element(list).toBeVisible();
   const original = list.element();
   // The puzzle sits near the left here; the list must not open past that edge.
   expect(original.getBoundingClientRect().left).toBeGreaterThanOrEqual(0);
-  expect(original.querySelectorAll('[role="checkbox"]')).toHaveLength(64);
-  const order = () =>
-    [...original.querySelectorAll('[role="checkbox"]')].map(
-      (row) => row.querySelector("span")!.textContent,
-    );
+  expect(original.querySelectorAll("button[aria-pressed]")).toHaveLength(64);
+  // There is no separate pin list any more.
+  await expect
+    .element(list.getByRole("button", { name: "Pin to toolbar" }))
+    .not.toBeInTheDocument();
+  const order = () => [...original.querySelectorAll(".name")].map((name) => name.textContent);
   const numbered = Array.from({ length: 62 }, (_, index) => `Extension ${index}`);
   const without9 = numbered.filter((name) => name !== "Extension 9");
   // Unpinned rows keep their installed order.
   expect(order()).toEqual(["Extension a", "Extension b", ...numbered]);
-  const first = list.getByRole("checkbox", { name: "Extension a" });
-  const second = list.getByRole("checkbox", { name: "Extension b" });
+  const first = list.getByRole("button", { name: "Pin Extension a to the toolbar" });
+  const second = list.getByRole("button", { name: "Pin Extension b to the toolbar" });
+  // Only extensions with settings show the gear.
+  await expect.element(list.getByRole("button", { name: "Extension a settings" })).toBeVisible();
+  await expect
+    .element(list.getByRole("button", { name: "Extension 0 settings" }))
+    .not.toBeInTheDocument();
   native.pin.mockResolvedValueOnce({ status: "error", error: "Refused" });
   await first.click();
   await expect.element(list.getByRole("alert")).toBeVisible();
-  await expect.element(first).not.toBeChecked();
+  await expect.element(first).toHaveAttribute("aria-pressed", "false");
   expect(order()).toEqual(["Extension a", "Extension b", ...numbered]);
   await second.click();
-  await expect.element(second).toBeChecked();
+  await expect.element(second).toHaveAttribute("aria-pressed", "true");
   await expect.poll(order).toEqual(["Extension b", "Extension a", ...numbered]);
   await first.click();
-  await expect.element(first).toBeChecked();
+  await expect.element(first).toHaveAttribute("aria-pressed", "true");
   // Pinned rows follow the saved toolbar order (9, b, a), not install order.
   await expect.poll(order).toEqual(["Extension b", "Extension a", ...numbered]);
+  // Pinning leaves the list open and runs nothing.
   expect(list.element()).toBe(original);
+  expect(native.invoke).not.toHaveBeenCalled();
+  expect(native.options).not.toHaveBeenCalled();
   expect(native.menu).not.toHaveBeenCalled();
   // A keyboard toggle moves the row to the pinned group and keeps focus on it.
-  const ninth = list.getByRole("checkbox", { name: "Extension 9", exact: true });
+  const ninth = list.getByRole("button", { name: "Pin Extension 9 to the toolbar" });
   ninth.element().focus();
   await userEvent.keyboard("{Enter}");
-  await expect.element(ninth).toBeChecked();
+  await expect.element(ninth).toHaveAttribute("aria-pressed", "true");
   await expect.poll(order).toEqual(["Extension 9", "Extension b", "Extension a", ...without9]);
   await expect.element(ninth).toHaveFocus();
   // The A to Z choice sorts each group by name, numbers numerically, and is saved.
@@ -192,7 +195,7 @@ test("the pin list from the puzzle panel stays open across pin, unpin and refusa
   await expect.poll(order).toEqual(["Extension 9", "Extension a", "Extension b", ...without9]);
   expect(native.settings.get("ui.extension-pin-sort")).toBe("true");
   await first.click();
-  await expect.element(first).not.toBeChecked();
+  await expect.element(first).toHaveAttribute("aria-pressed", "false");
   await expect.poll(order).toEqual(["Extension 9", "Extension b", ...without9, "Extension a"]);
   expect(native.pin).toHaveBeenLastCalledWith("extension-a", false);
   expect(screen.container.querySelector("[data-pinned-extension='install-b']")).not.toBeNull();

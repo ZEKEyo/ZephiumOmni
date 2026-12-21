@@ -1,39 +1,57 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { Settings02Icon } from "@hugeicons/core-free-icons";
+  import { SvelteSet } from "svelte/reactivity";
+  import { PinIcon, Settings02Icon } from "@hugeicons/core-free-icons";
   import { extensions } from "$domain/extensions";
+  import { preferences } from "$domain/preferences";
   import { holdChromeModal, surface } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { webext } from "$domain/webext";
+  import * as notices from "$session/notice.svelte";
   import * as m from "$shared/i18n/messages";
   import type { ExtensionActionView, WebExtensionView } from "$shared/ipc/bindings";
   import Icon from "$shared/ui/Icon";
+  import Switch from "$shared/ui/Switch";
   import ExtensionActionIcon from "./ExtensionActionIcon.svelte";
   import { openExtensionSettings } from "../lib/extension-settings";
+  import { inToolbarOrder } from "../lib/toolbar-order";
 
   // Zephium Omni: the puzzle piece's list, drawn by the frame and held above
   // the page as browser dialogs are. Choosing an extension runs it on this
   // page. One that cannot run here (the new tab page, the browser's own
-  // pages) opens its settings instead, so it is never a dead row.
-  let { anchor, onpin, onclose }: { anchor: HTMLElement; onpin: () => void; onclose: () => void } =
-    $props();
+  // pages) opens its settings instead, so it is never a dead row. Each row's
+  // thumbtack pins it to the toolbar and leaves the list open.
+  let { anchor, onclose }: { anchor: HTMLElement; onclose: () => void } = $props();
   let dialog: HTMLDialogElement;
 
   // The page this list opened over. It runs extensions there only.
   const profile = tabs.profile()?.id ?? null;
   const tab = tabs.activeId();
 
+  const pending = new SvelteSet<string>();
+  const failed = new SvelteSet<string>();
+  const sortKey = "ui.extension-pin-sort";
+  let alphabetical = $derived(preferences.value(sortKey) === "true");
+  const collator = new Intl.Collator(document.documentElement.lang || undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+
   type Row = { extension: WebExtensionView; action: ExtensionActionView | undefined };
+  // Pinned first, as they sit in the toolbar, then the rest as installed.
+  // The A to Z choice sorts each group by name instead.
   let rows = $derived.by((): Row[] => {
     const acting = new Map(
       extensions.activeActions(profile, tab).map((action) => [action.runtime.install_id, action]),
     );
     const enabled = webext.list().filter((extension) => extension.enabled);
-    // Ones that can run on this page first, then the rest.
-    return [
-      ...enabled.filter((extension) => acting.has(extension.install_id)),
-      ...enabled.filter((extension) => !acting.has(extension.install_id)),
-    ].map((extension) => ({ extension, action: acting.get(extension.install_id) }));
+    const pinned = enabled.filter((extension) => extension.pinned);
+    const rest = enabled.filter((extension) => !extension.pinned);
+    const byName = (a: WebExtensionView, b: WebExtensionView) => collator.compare(a.name, b.name);
+    const ordered = alphabetical
+      ? [...pinned.toSorted(byName), ...rest.toSorted(byName)]
+      : [...inToolbarOrder(pinned, (extension) => extension.install_id), ...rest];
+    return ordered.map((extension) => ({ extension, action: acting.get(extension.install_id) }));
   });
 
   onMount(() => {
@@ -44,7 +62,11 @@
     const fits = Math.max(4, window.innerWidth - dialog.offsetWidth - 4);
     dialog.style.right = `${Math.min(Math.max(4, window.innerWidth - rect.right), fits)}px`;
     const release = holdChromeModal();
-    void tick().then(() => dialog?.querySelector<HTMLButtonElement>("button")?.focus());
+    void tick().then(() =>
+      (
+        dialog?.querySelector<HTMLButtonElement>(".choice") ?? dialog?.querySelector("button")
+      )?.focus(),
+    );
     return () => {
       dialog.close();
       release();
@@ -70,6 +92,30 @@
     void openExtensionSettings(extension);
   }
 
+  async function pin(extension: WebExtensionView, button: HTMLButtonElement) {
+    const key = extension.install_id;
+    if (pending.has(key)) return;
+    const focused = document.activeElement === button;
+    pending.add(key);
+    failed.delete(key);
+    try {
+      if (!(await webext.setPinned(extension.id, !extension.pinned))) failed.add(key);
+    } catch {
+      failed.add(key);
+    } finally {
+      pending.delete(key);
+    }
+    // The row may move to the other group. Keep keyboard focus with it.
+    await tick();
+    if (focused && button.isConnected && document.activeElement !== button) button.focus();
+  }
+
+  async function sortByName(next: boolean) {
+    await preferences.set(sortKey, String(next));
+    if (preferences.value(sortKey) !== String(next))
+      notices.show(m.connections_save_failed(), "data");
+  }
+
   function manage() {
     onclose();
     void surface.open("extensions");
@@ -84,7 +130,17 @@
     if (event.target === dialog) onclose();
   }}
 >
-  <header>{m.webext_page_title()}</header>
+  <header>
+    <strong>{m.webext_page_title()}</strong>
+    {#if rows.length > 1}
+      <Switch
+        label={m.toolbar_pin_sort_name()}
+        checked={alphabetical}
+        disabled={preferences.saving() || preferences.unread(sortKey)}
+        onchange={(next) => void sortByName(next)}
+      />
+    {/if}
+  </header>
   {#if rows.length > 0}
     <ul class="list">
       {#each rows as row (row.extension.install_id)}
@@ -109,25 +165,38 @@
               {#if !runs}<span class="note">{m.toolbar_extension_not_here()}</span>{/if}
             </span>
           </button>
-          {#if runs && row.extension.has_options}
+          {#if row.extension.has_options}
             <button
               type="button"
-              class="options"
+              class="tool"
               aria-label={m.toolbar_extension_options({ name: row.extension.name })}
               title={m.toolbar_extension_options({ name: row.extension.name })}
               onclick={() => settings(row.extension)}
             >
               <Icon icon={Settings02Icon} size={15} />
             </button>
+          {:else}
+            <span class="tool" aria-hidden="true"></span>
           {/if}
+          <button
+            type="button"
+            class="tool pin"
+            aria-label={m.toolbar_extension_pin({ name: row.extension.name })}
+            aria-pressed={row.extension.pinned}
+            aria-disabled={pending.has(row.extension.install_id)}
+            title={row.extension.pinned ? m.toolbar_unpin_extension() : m.toolbar_pin_extensions()}
+            onclick={(event) => void pin(row.extension, event.currentTarget)}
+          >
+            <Icon icon={PinIcon} size={15} />
+          </button>
         </li>
+        {#if failed.has(row.extension.install_id)}
+          <li class="failed"><span role="alert">{m.panel_action_failed()}</span></li>
+        {/if}
       {/each}
     </ul>
   {/if}
   <footer>
-    {#if rows.length > 0}
-      <button type="button" onclick={onpin}>{m.toolbar_pin_extensions()}</button>
-    {/if}
     <button type="button" onclick={manage}>{m.webext_manage()}</button>
   </footer>
 </dialog>
@@ -138,7 +207,7 @@
     left: auto;
     margin: 0;
     padding: 0;
-    width: min(320px, calc(100vw - 8px));
+    width: min(340px, calc(100vw - 8px));
     max-height: min(520px, 70vh);
     overflow-y: auto;
     background: var(--color-raised);
@@ -154,8 +223,15 @@
   }
 
   header {
-    padding: 10px 14px 6px;
-    font-weight: 600;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px 6px 14px;
+    background: var(--color-raised);
   }
 
   .list {
@@ -188,12 +264,20 @@
     min-width: 0;
   }
 
-  .options {
+  .tool {
     flex: none;
     justify-content: center;
     width: 32px;
     padding: 0;
     color: var(--color-muted);
+  }
+
+  .pin[aria-pressed="true"] {
+    color: var(--color-accent);
+  }
+
+  .pin[aria-disabled="true"] {
+    opacity: 0.5;
   }
 
   button:hover,
@@ -234,6 +318,12 @@
 
   .note {
     color: var(--color-muted);
+    font-size: var(--text-caption);
+  }
+
+  .failed {
+    padding: 0 10px 4px;
+    color: var(--color-danger);
     font-size: var(--text-caption);
   }
 
