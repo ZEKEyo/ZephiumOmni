@@ -3,7 +3,6 @@ import { render } from "vitest-browser-svelte";
 import { userEvent } from "vitest/browser";
 import "$styles/global.css";
 import type { BookmarkCall, BookmarkResponse, BookmarkView } from "$shared/ipc/bindings";
-import { chooseToolbarRow } from "$session/toolbar-menu";
 import BookmarksBar from "../components/BookmarksBar.svelte";
 
 const view = (id: string, title: string, url: string | null, children = 0): BookmarkView => ({
@@ -27,8 +26,6 @@ const folders: Record<string, BookmarkView[]> = {
   x: [view("h", "Get Help", "https://support.mozilla.org/")],
 };
 
-type Entry = { id: string; label: string; submenu: string | null; enabled: boolean };
-
 const native = vi.hoisted(() => ({
   call: vi.fn(),
   modal: vi.fn(async (_open: boolean) => {}),
@@ -51,13 +48,6 @@ function answer(call: BookmarkCall): BookmarkResponse {
   const items = folders[call.folder ?? "top"] ?? [];
   return { kind: "listing", folder: call.folder, path: [], items };
 }
-
-const rows = (call: number) =>
-  (native.menu.mock.calls[call]![0] as Entry[]).map(({ label, submenu, enabled }) => ({
-    label,
-    submenu,
-    enabled,
-  }));
 
 afterEach(() => vi.clearAllMocks());
 
@@ -141,7 +131,7 @@ test("a literal Other Bookmarks folder opens below its button and reaches link 7
   expect(native.navigate).toHaveBeenCalledWith("https://example.org/69", false);
 });
 
-test("large folders keep links past the native row limit", async () => {
+test("any bar folder opens the dropdown and reaches links past the first 64", async () => {
   native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => {
     if (call.kind !== "list") return answer(call);
     const items =
@@ -154,10 +144,40 @@ test("large folders keep links past the native row limit", async () => {
   });
   const screen = await render(BookmarksBar);
   await screen.getByRole("button", { name: "Large" }).click();
-  await vi.waitFor(() => expect(native.menu).toHaveBeenCalledOnce());
-  expect(rows(0)).toHaveLength(64);
-  const entries = native.menu.mock.calls[0]![0] as Entry[];
-  expect(chooseToolbarRow(`toolbar.menu=${entries[63]!.id}`)).toBe(true);
-  await vi.waitFor(() => expect(native.menu).toHaveBeenCalledTimes(2));
-  expect(rows(1).at(-1)?.label).toBe("Link 69");
+  const dropdown = screen.getByRole("dialog", { name: "Large" });
+  await expect.element(dropdown.getByRole("button", { name: "Link 0", exact: true })).toBeVisible();
+  await dropdown.getByRole("button", { name: /More bookmarks/u }).click();
+  await dropdown.getByRole("button", { name: "Link 69" }).click();
+  expect(native.navigate).toHaveBeenCalledWith("https://example.org/69", false);
+  expect(native.menu).not.toHaveBeenCalled();
+});
+
+test("the overflow arrow lists only the cut-off bookmarks and opens their folders", async () => {
+  native.call.mockImplementation(async (_profile: string, call: BookmarkCall) => {
+    if (call.kind !== "list") return answer(call);
+    const items =
+      call.folder === null
+        ? [
+            ...Array.from({ length: 30 }, (_, i) =>
+              view(`s${i}`, `Site ${i}`, `https://site${i}.example/`),
+            ),
+            view("deep", "Deep folder", null, 1),
+          ]
+        : call.folder === "deep"
+          ? [view("in", "Inside", "https://inside.example/")]
+          : [];
+    return { kind: "listing", folder: call.folder, items, path: [] };
+  });
+  const screen = await render(BookmarksBar);
+  const more = screen.getByRole("button", { name: "More bookmarks", exact: true });
+  await more.click();
+  const dropdown = screen.getByRole("dialog", { name: "More bookmarks" });
+  await expect.element(dropdown.getByRole("button", { name: "Site 29" })).toBeVisible();
+  // The row still shows the first bookmark, so the dropdown leaves it out.
+  expect(dropdown.getByRole("button", { name: "Site 0", exact: true }).query()).toBeNull();
+  await dropdown.getByRole("button", { name: "Deep folder" }).click();
+  await dropdown.getByRole("button", { name: "Inside" }).click();
+  expect(native.navigate).toHaveBeenCalledWith("https://inside.example/", false);
+  await expect.element(dropdown).not.toBeInTheDocument();
+  expect(native.menu).not.toHaveBeenCalled();
 });

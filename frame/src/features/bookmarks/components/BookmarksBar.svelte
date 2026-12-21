@@ -1,5 +1,5 @@
 <script lang="ts">
-  import OtherBookmarks from "./OtherBookmarks.svelte";
+  import BookmarksDropdown from "./BookmarksDropdown.svelte";
   import { listFolder } from "../lib/list-folder";
   import { untrack } from "svelte";
   import { ArrowRight01Icon, Folder01Icon, Globe02Icon } from "@hugeicons/core-free-icons";
@@ -10,15 +10,6 @@
   import { surface } from "$domain/surface";
   import { tabs } from "$domain/tabs";
   import { uiCommands } from "$domain/ui-commands";
-  import {
-    folderMenuIcon,
-    holdMenu,
-    menuIcon,
-    openToolbarMenu,
-    pageMenuIcon,
-    toggleMenu,
-    type ToolbarMenuRow,
-  } from "$session/toolbar-menu";
   import * as tools from "$session/tools.svelte";
   import FavIcon from "$shared/ui/FavIcon";
   import Icon from "$shared/ui/Icon";
@@ -40,12 +31,17 @@
   let row = $state<HTMLElement>();
   let overflowing = $state(false);
   let reads = 0;
-  let dropdown = $state.raw<{ anchor: HTMLElement; roots: BookmarkView[]; owner: string } | null>(
-    null,
-  );
+  let dropdown = $state.raw<{
+    anchor: HTMLElement;
+    roots: BookmarkView[];
+    owner: string;
+    label: string;
+  } | null>(null);
 
-  function showDropdown(anchor: HTMLElement, roots: BookmarkView[]) {
-    if (profile !== null && roots.length) dropdown = { anchor, roots, owner: profile };
+  // Folders, the overflow arrow and Other bookmarks all open one dropdown the
+  // frame draws, held above the page. Native menus did not appear for them.
+  function showDropdown(anchor: HTMLElement, roots: BookmarkView[], label: string) {
+    if (profile !== null && roots.length) dropdown = { anchor, roots, owner: profile, label };
   }
 
   async function list(owner: string, folder: string | null): Promise<BookmarkView[] | null> {
@@ -122,13 +118,8 @@
   function click(event: MouseEvent, item: BookmarkView) {
     if (item.url === null) {
       const target = event.currentTarget;
-      if (!(target instanceof HTMLElement)) return;
-      if (item.title.trim().toLowerCase() === m.bookmarks_other().toLowerCase()) {
-        showDropdown(target, [item]);
-        return;
-      }
-      const key = `bookmark-folder:${item.id}`;
-      toggleMenu(key, () => openFolder(item, target.getBoundingClientRect(), key));
+      if (target instanceof HTMLElement)
+        showDropdown(target, [item], item.title.trim() || m.bookmarks_untitled_folder());
       return;
     }
     open(item, event.ctrlKey || event.metaKey || event.shiftKey);
@@ -140,157 +131,14 @@
     open(item, true);
   }
 
-  // Pages show their site's icon, as in Chrome's bookmark menus. A folder in
-  // a menu opens as a submenu holding what it holds, so pointing at it shows
-  // its bookmarks; a folder too deep or too full for that opens a menu of its
-  // own at the same place, which the button that opened the first one also
-  // closes.
-  const MENU_ROWS = 64;
-  const SUBMENU_ROWS = 24;
-  const SUBMENU_FOLDERS = 16;
-
-  const folderName = (item: BookmarkView) => item.title.trim() || m.bookmarks_untitled_folder();
-
-  function pageRow(item: BookmarkView, submenu?: string): ToolbarMenuRow {
-    return {
-      label: item.title.trim() || item.url || "",
-      icon: menuIcon(favicons.mark(item.icon, item.url)?.image) ?? pageMenuIcon(),
-      submenu,
-      choose: () => open(item, false),
-    };
-  }
-
-  function folderRow(
-    item: BookmarkView,
-    anchor: DOMRect,
-    key: string,
-    submenu?: string,
-  ): ToolbarMenuRow {
-    return {
-      label: `${folderName(item)} ›`,
-      icon: folderMenuIcon(),
-      submenu,
-      choose: () => holdMenu(key, openFolder(item, anchor, key)),
-    };
-  }
-
-  /** The rows of a menu listing `entries`. Native draws at most MENU_ROWS
-   *  rows, submenus' rows included, so folders become submenus in order
-   *  while there is room. */
-  async function menuRows(
-    owner: string,
-    entries: readonly BookmarkView[],
-    anchor: DOMRect,
-    key: string,
-  ): Promise<ToolbarMenuRow[]> {
-    const morePages = entries.length > MENU_ROWS;
-    const listed = entries.slice(0, morePages ? MENU_ROWS - 1 : MENU_ROWS);
-    let room = MENU_ROWS - listed.length - Number(morePages);
-    let previews = 0;
-    const names: string[] = [];
-    const rows: ToolbarMenuRow[] = [];
-    for (const item of listed) {
-      if (item.url !== null) {
-        rows.push(pageRow(item));
-        continue;
-      }
-      // Fetch previews one at a time and only when they could fit.
-      if (owner !== profile) return [];
-      const preview =
-        previews < SUBMENU_FOLDERS && Math.min(item.children, SUBMENU_ROWS + 1) <= room + 1;
-      if (preview) previews++;
-      const children = preview ? await list(owner, item.id) : null;
-      if (!children) {
-        rows.push(folderRow(item, anchor, key));
-        continue;
-      }
-      const shown = children.slice(0, SUBMENU_ROWS);
-      const more = children.length > shown.length;
-      // The submenu takes the folder's own row and as many again as it shows.
-      const takes = Math.max(1, shown.length + (more ? 1 : 0)) - 1;
-      if (takes > room) {
-        rows.push(folderRow(item, anchor, key));
-        continue;
-      }
-      room -= takes;
-      // Neighbouring rows naming one submenu share it, so two folders of
-      // one name are told apart by a mark that draws nothing.
-      let name = folderName(item);
-      while (names.includes(name)) name += "\u200b";
-      names.push(name);
-      if (shown.length === 0)
-        rows.push({
-          label: m.bookmarks_empty_folder(),
-          enabled: false,
-          submenu: name,
-          choose() {},
-        });
-      for (const child of shown)
-        rows.push(child.url === null ? folderRow(child, anchor, key, name) : pageRow(child, name));
-      if (more)
-        rows.push({
-          label: m.bookmarks_folder_rest({ count: children.length }),
-          submenu: name,
-          choose: () => holdMenu(key, openFolder(item, anchor, key)),
-        });
-    }
-    if (morePages) {
-      const rest = entries.slice(listed.length);
-      rows.push({
-        label: m.bookmarks_next_page({ count: rest.length }),
-        choose: () => holdMenu(key, openEntries(owner, rest, anchor, key)),
-      });
-    }
-    return rows;
-  }
-
-  async function openFolder(folder: BookmarkView, anchor: DOMRect, key: string) {
-    const owner = profile;
-    if (owner === null) return;
-    const children = await list(owner, folder.id);
-    if (owner !== profile) return;
-    if (children === null) {
-      await openToolbarMenu(anchor, [
-        {
-          label: m.bookmarks_folder_failed(),
-          choose: () => {
-            if (owner === profile) holdMenu(key, openFolder(folder, anchor, key));
-          },
-        },
-      ]);
-      return;
-    }
-    if (children.length === 0) {
-      await openToolbarMenu(anchor, [
-        { label: m.bookmarks_empty_folder(), enabled: false, choose() {} },
-      ]);
-      return;
-    }
-    await openEntries(owner, children, anchor, key);
-  }
-
-  async function openEntries(
-    owner: string,
-    entries: readonly BookmarkView[],
-    anchor: DOMRect,
-    key: string,
-  ) {
-    const rows = await menuRows(owner, entries, anchor, key);
-    if (owner !== profile) return;
-    await openToolbarMenu(anchor, rows);
-  }
-
   function openRest(event: MouseEvent) {
     const target = event.currentTarget;
-    if (!(target instanceof HTMLElement) || !row || profile === null) return;
-    const owner = profile;
+    if (!(target instanceof HTMLElement) || !row) return;
     const edge = row.getBoundingClientRect().right;
     const cut = [...row.children].flatMap((child, index) =>
       child.getBoundingClientRect().right > edge + 1 && shown[index] ? [shown[index]] : [],
     );
-    if (cut.length === 0) return;
-    const anchor = target.getBoundingClientRect();
-    toggleMenu("bookmarks-more", () => openEntries(owner, cut, anchor, "bookmarks-more"));
+    showDropdown(target, cut, m.bookmarks_bar_more());
   }
 </script>
 
@@ -304,6 +152,8 @@
         <button
           type="button"
           class="mark"
+          aria-haspopup={item.url === null ? "dialog" : undefined}
+          aria-expanded={item.url === null ? dropdown?.roots[0] === item : undefined}
           title={item.url ?? item.title}
           onclick={(event) => click(event, item)}
           onauxclick={(event) => auxclick(event, item)}
@@ -325,7 +175,13 @@
     {/each}
   </ul>
   {#if overflowing}
-    <button type="button" class="mark more" aria-label={m.bookmarks_bar_more()} onclick={openRest}>
+    <button
+      type="button"
+      class="mark more"
+      aria-label={m.bookmarks_bar_more()}
+      aria-haspopup="dialog"
+      onclick={openRest}
+    >
       <Icon icon={ArrowRight01Icon} size={14} />
     </button>
   {/if}
@@ -335,8 +191,8 @@
       type="button"
       class="mark others"
       aria-haspopup="dialog"
-      aria-expanded={dropdown !== null}
-      onclick={(event) => showDropdown(event.currentTarget, others)}
+      aria-expanded={dropdown?.roots === others}
+      onclick={(event) => showDropdown(event.currentTarget, others, m.bookmarks_other())}
     >
       <Icon icon={Folder01Icon} size={14} />
       <span class="title">{m.bookmarks_other()}</span>
@@ -345,7 +201,7 @@
 </div>
 
 {#if dropdown && dropdown.owner === profile}
-  <OtherBookmarks {...dropdown} onclose={() => (dropdown = null)} />
+  <BookmarksDropdown {...dropdown} onclose={() => (dropdown = null)} />
 {/if}
 
 <style>

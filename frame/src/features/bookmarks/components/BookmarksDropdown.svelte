@@ -14,15 +14,20 @@
   import * as m from "$shared/i18n/messages";
   import { listFolder } from "../lib/list-folder";
 
+  // Zephium Omni: every folder on the bookmarks bar, its overflow arrow and
+  // Other bookmarks open here. The frame draws it, held above the page.
   let {
     anchor,
     roots,
     owner,
+    label,
     onclose,
   }: {
     anchor: HTMLElement;
+    /** One folder opens with its contents; anything else lists as given. */
     roots: BookmarkView[];
     owner: string;
+    label: string;
     onclose: () => void;
   } = $props();
 
@@ -41,8 +46,9 @@
     dialog.style.top = `${rect.bottom + 4}px`;
     dialog.style.left = `${Math.max(4, Math.min(rect.left, window.innerWidth - 324))}px`;
     dialog.showModal();
-    if (roots.length === 1 && roots[0]) {
-      void load(roots[0], roots[0].title.startsWith("Imported from "));
+    const only = roots.length === 1 ? roots[0] : undefined;
+    if (only && only.url === null) {
+      void load(only, only.title.startsWith("Imported from "));
     } else {
       display(roots);
     }
@@ -104,7 +110,7 @@
 
 <dialog
   bind:this={dialog}
-  aria-label={m.bookmarks_other()}
+  aria-label={label}
   oncancel={onclose}
   onclick={(event) => {
     if (event.target === dialog) onclose();
