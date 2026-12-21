@@ -7,7 +7,7 @@ not affiliated with the Zephium project.
 
 ## Status (2026-12-21)
 
-- Build 15 (`1.0.5-omni.15`, `5d66b84e9`, run 50768124893) is live on
+- Build 15 (`1.0.5-omni.15`, `5d66b84e9`, run 50768124893) was live on
   `omni-latest`. All five jobs passed. Verified `latest.json` version and
   the signature's `windows-x86_64-nsis` target. It ships:
   - Other bookmarks opens its own dropdown (`OtherBookmarks.svelte`). The
@@ -27,8 +27,10 @@ not affiliated with the Zephium project.
     ESLint, Stylelint, Prettier, build within the bundle budget, and emitted
     styles. No live app or macOS checks.
   - User confirmed Other bookmarks works.
-- Build 16 (pushed from `feat/backup-restore`, which holds
-  `fix/toolbar-dropdowns`) adds Backup & Restore:
+- Build 18 (`1.0.5-omni.18`, `68f06d09f`, run 50795459054) is live on
+  `omni-latest`. All five jobs passed; `latest.json` lists both Windows
+  targets. Runs 16 and 17 were branch checks that did not publish. It adds
+  Backup & Restore:
   - Settings → General and Omni → "Back up and restore". "Back up…" writes
     one `.zephium-backup` file with bookmarks (as a tree), history, the
     settings a person owns and the installed extensions list. It can be
@@ -54,7 +56,7 @@ not affiliated with the Zephium project.
     macOS checks.
   - Next idea the user raised: account sync. Planned first step is an
     auto-backup into a cloud-synced folder. Not started.
-- Also in build 16, from `fix/toolbar-dropdowns`:
+- Also in build 18, from `fix/toolbar-dropdowns`:
   - Native toolbar menus (`toolbar_menu_popup`) whose rows carry icons fail
     on the user's Windows PC: the puzzle menu did not open on web pages and
     the bar's overflow arrow showed an empty menu. Icon-free ones (puzzle on
