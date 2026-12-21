@@ -7,7 +7,9 @@ not affiliated with the Zephium project.
 
 ## Status (2026-12-21)
 
-- Pushed to `omni` after build 18, with the user's go-ahead:
+- Build 20 (`1.0.5-omni.20`, `84bf5b14b`, run 50809747778) is live on
+  `omni-latest`. All five jobs passed; `latest.json` reads `1.0.5-omni.20`.
+  Run 19 was the branch check. It adds, with the user's go-ahead:
   - `feat/puzzle-pins`: the puzzle menu (`ExtensionsMenu.svelte`) pins with
     a thumbtack on each row (`aria-pressed`, list stays open). It lists
     pinned extensions first in toolbar order, then the rest, with the
@@ -55,7 +57,7 @@ not affiliated with the Zephium project.
     ESLint, Stylelint, Prettier, build within the bundle budget, and emitted
     styles. No live app or macOS checks.
   - User confirmed Other bookmarks works.
-- Build 18 (`1.0.5-omni.18`, `68f06d09f`, run 50795459054) is live on
+- Build 18 (`1.0.5-omni.18`, `68f06d09f`, run 50795459054) was live on
   `omni-latest`. All five jobs passed; `latest.json` lists both Windows
   targets. Runs 16 and 17 were branch checks that did not publish. It adds
   Backup & Restore:
