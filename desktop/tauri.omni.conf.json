@@ -1,5 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Zephium Omni",
-  "identifier": "app.zephium.omni"
+  "identifier": "app.zephium.omni",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRGMDhBQzUyREQyNEM4RTMKUldUanlDVGRVcXdJVHhoaGF5akVvOU9sZWt4ZklQeW9NL0luTVhUd2xJMXVNSEtxV015MDc4dFEK",
+      "endpoints": [
+        "https://github.com/ZEKEyo/ZephiumOmni/releases/download/omni-latest/latest.json"
+      ]
+    }
+  }
 }

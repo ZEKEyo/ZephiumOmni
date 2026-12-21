@@ -1,5 +1,6 @@
 <script lang="ts">
   import { PuzzleIcon } from "@hugeicons/core-free-icons";
+  import { keepPainted } from "$shared/lib/repaint";
   import Icon from "$shared/ui/Icon";
 
   const RGBA_BYTES = 32 * 32 * 4;
@@ -24,9 +25,12 @@
   let pixels = $derived(decode(rgba));
 
   $effect(() => {
-    if (pixels === null || canvas === undefined) return;
-    const context = canvas.getContext("2d", { alpha: true });
-    context?.putImageData(new ImageData(pixels, 32, 32), 0, 0);
+    const target = canvas;
+    if (pixels === null || target === undefined) return;
+    const image = new ImageData(pixels, 32, 32);
+    return keepPainted(target, () =>
+      target.getContext("2d", { alpha: true })?.putImageData(image, 0, 0),
+    );
   });
 </script>
 

@@ -2082,6 +2082,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             tabs_bootstrap,
             tabs_open,
             tabs_activate,
+            tabs_focus_page,
             tabs_close,
             tabs_set_essential,
             essentials_keep,
@@ -2235,6 +2236,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_import::import_start,
             browser_import::import_cancel,
             browser_import::import_open_permission,
+            browser_import::import_extensions,
             data_export::export_browser_data,
             history_menu::history_menu_popup,
             page_source::page_source,
@@ -2959,6 +2961,14 @@ pub(crate) fn dispatch_operation(
     finish_operation_admission(&ledger, operation_id, accepted)
 }
 
+/// Zephium Omni: this install's name, as its windows and the system show it.
+pub(crate) fn product_name(app: &tauri::AppHandle) -> String {
+    app.config()
+        .product_name
+        .clone()
+        .unwrap_or_else(|| "Zephium".into())
+}
+
 fn dispatch_with_id(
     app: &tauri::AppHandle,
     shell: &Handle,
@@ -3199,6 +3209,22 @@ fn tabs_activate(
         return rejected_operation();
     }
     dispatch_with_id(caller.app_handle(), &shell, &id, Command::Activate)
+}
+
+/// Zephium Omni: gives the keyboard to the page of the focused window's
+/// active tab, as a browser's tab row does when a tab is chosen there.
+/// Extensions learn which tab is in front from the page that has it.
+#[tauri::command]
+#[specta::specta]
+fn tabs_focus_page(caller: WebviewWindow, shell: State<'_, Handle>, id: String) {
+    if !authorize(&caller, CallerPolicy::Main, "tabs_focus_page")
+        || !bounded(&id, MAX_ITEM_ID_BYTES)
+    {
+        return;
+    }
+    if let Some(id) = ItemId::parse(&id) {
+        shell.dispatch(Command::FocusPage(id));
+    }
 }
 
 #[tauri::command]
@@ -6640,7 +6666,7 @@ fn build_quit_menu_item(
 ) -> tauri::Result<tauri::menu::MenuItem<tauri::Wry>> {
     // Native terminate: bypasses Tauri's ExitRequested path on macOS.
     // An ordinary menu event reaches the existing draft/store shutdown barrier.
-    tauri::menu::MenuItemBuilder::with_id("browser.quit", menu_text::label("Quit Zephium"))
+    tauri::menu::MenuItemBuilder::with_id("browser.quit", menu_text::label("Quit Zephium Omni"))
         .accelerator("CmdOrCtrl+Q")
         .build(handle)
 }
@@ -6663,9 +6689,9 @@ fn build_menu(
 
     // About is Settings' About page: the system panel cannot open links in a tab.
     let about =
-        tauri::menu::MenuItemBuilder::with_id(help::ABOUT, menu_text::label("About Zephium"))
+        tauri::menu::MenuItemBuilder::with_id(help::ABOUT, menu_text::label("About Zephium Omni"))
             .build(handle)?;
-    let app_menu = SubmenuBuilder::new(handle, menu_text::label("Zephium"))
+    let app_menu = SubmenuBuilder::new(handle, menu_text::label("Zephium Omni"))
         .item(&about)
         .separator()
         .item(&item("browser.settings")?)
@@ -6674,7 +6700,7 @@ fn build_menu(
     let app_menu = app_menu
         .services_with_text(menu_text::label("Services"))
         .separator()
-        .hide_with_text(menu_text::label("Hide Zephium"))
+        .hide_with_text(menu_text::label("Hide Zephium Omni"))
         .hide_others_with_text(menu_text::label("Hide Others"))
         .show_all_with_text(menu_text::label("Show All"))
         .separator();
@@ -7456,6 +7482,9 @@ fn finish_browser_setup(
         .first()
         .cloned()
         .ok_or_else(|| std::io::Error::other("main window configuration is missing"))?;
+    // Zephium Omni: the taskbar and its window previews name the window by
+    // its title, so it carries this install's product name.
+    main_config.title = product_name(app);
     // Decided before either page loads: a first run opens onboarding
     // in this window, and the browser replaces it there once it is
     // finished. The browser bundle carries none of it.
@@ -8507,7 +8536,7 @@ fn finish_browser_setup(
                     .map_err(|error| std::io::Error::other(error.to_string()))?,
             ),
         )
-        .title("Zephium")
+        .title(product_name(app))
         .incognito(true)
         .devtools(cfg!(debug_assertions))
         .general_autofill_enabled(false)
@@ -8739,6 +8768,13 @@ pub fn run() {
     focus_alerts::claim_identity(&context.config().identifier);
     #[cfg(target_os = "windows")]
     default_browser::windows::claim(
+        context
+            .config()
+            .product_name
+            .as_deref()
+            .unwrap_or("Zephium"),
+    );
+    login_item::claim(
         context
             .config()
             .product_name

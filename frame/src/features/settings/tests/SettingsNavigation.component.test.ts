@@ -63,7 +63,8 @@ test("the identity card opens Account and holds the plate while it is current", 
   const groups = [...screen.container.querySelectorAll(".settings-nav-group h2")].map(
     (heading) => heading.textContent,
   );
-  expect(groups).toEqual(["Browser", "Work", "App"]);
+  // Zephium Omni: the fork's own settings come first.
+  expect(groups).toEqual(["Zephium Omni", "Browser", "Work", "App"]);
   expect(screen.container.textContent).not.toContain("Plugins");
 
   await card.click();

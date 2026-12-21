@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "Devam eden indirmeler ve Çalışma bölümünde yürütülen işlemler durdurulacak.",
   "native_relaunch_stops_downloads": "Devam eden indirmeler durdurulacak.",
   "native_relaunch_stops_work": "Çalışma bölümünde yürütülen işlemler durdurulacak.",
-  "native_zephium_update_postponed": "Zephium güncellemesi ertelendi",
+  "native_zephium_omni_update_postponed": "Zephium güncellemesi ertelendi",
   "native_update_postponed_message": "Zephium güncellemeyi güvenli bir şekilde tamamlayamadı. İndirilen güncelleme saklandı. Zephium’u yeniden açıp Ayarlar → Hakkında bölümünden tekrar deneyin.",
   "native_quit_anyway": "Yine de Çık",
   "native_cancel": "İptal",

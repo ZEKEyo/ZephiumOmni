@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "I download e le attività in corso in Lavoro verranno interrotti.",
   "native_relaunch_stops_downloads": "I download in corso verranno interrotti.",
   "native_relaunch_stops_work": "Le attività in corso in Lavoro verranno interrotte.",
-  "native_zephium_update_postponed": "Aggiornamento di Zephium rimandato",
+  "native_zephium_omni_update_postponed": "Aggiornamento di Zephium rimandato",
   "native_update_postponed_message": "Zephium non ha potuto completare l’aggiornamento in modo sicuro. L’aggiornamento scaricato è stato conservato. Riapri Zephium e riprova da Impostazioni → Info.",
   "native_quit_anyway": "Esci comunque",
   "native_cancel": "Annulla",

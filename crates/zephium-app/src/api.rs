@@ -438,6 +438,9 @@ pub enum Command {
     Bootstrap,
     Open,
     Activate(ItemId),
+    /// Zephium Omni: gives the keyboard to the page of the focused window's
+    /// active tab, as a browser's tab row does when a tab is chosen there.
+    FocusPage(ItemId),
     Close(ItemId),
     SetTabEssential {
         id: ItemId,

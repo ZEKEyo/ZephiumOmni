@@ -11,18 +11,35 @@ use std::time::{Duration, Instant};
 /// How long the speaker stays after the page goes quiet.
 pub const AUDIO_HOLD: Duration = Duration::from_secs(2);
 
+/// Zephium Omni: how long a page that went quiet still counts as playing for
+/// sleeping tabs, as Chrome keeps a recently audible tab running. A player
+/// is silent for a moment between two tracks; a page put to sleep then never
+/// starts the next one.
+pub const RECENTLY_AUDIBLE: Duration = Duration::from_secs(60);
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TabAudio {
     /// The person muted this tab. Runtime only, never persisted.
     pub muted: bool,
     audible: bool,
     quiet_since: Option<Instant>,
+    /// When the page last went quiet after making sound.
+    heard_at: Option<Instant>,
 }
 
 impl TabAudio {
     /// Whether the tab shows that it is playing sound.
     pub fn shown(&self) -> bool {
         self.audible || self.quiet_since.is_some()
+    }
+
+    /// Zephium Omni: whether the page makes sound, or went quiet less than
+    /// [`RECENTLY_AUDIBLE`] before `now`.
+    pub fn heard_recently(&self, now: Instant) -> bool {
+        self.audible
+            || self
+                .heard_at
+                .is_some_and(|heard| now.saturating_duration_since(heard) < RECENTLY_AUDIBLE)
     }
 
     /// When the speaker should go, if the page has gone quiet.
@@ -40,6 +57,7 @@ impl TabAudio {
         } else if self.audible {
             self.audible = false;
             self.quiet_since = Some(now);
+            self.heard_at = Some(now);
         }
         self.shown() != was
     }
@@ -59,6 +77,7 @@ impl TabAudio {
         let was = self.shown();
         self.audible = false;
         self.quiet_since = None;
+        self.heard_at = None;
         was
     }
 }
@@ -137,5 +156,24 @@ mod tests {
         assert!(!audio.shown());
         assert!(audio.muted);
         assert!(!audio.silence());
+    }
+
+    #[test]
+    fn a_page_between_two_tracks_still_counts_as_playing_for_a_minute() {
+        let start = Instant::now();
+        let mut audio = TabAudio::default();
+        assert!(!audio.heard_recently(start));
+        audio.observe(true, start);
+        assert!(audio.heard_recently(start + RECENTLY_AUDIBLE * 2));
+        let quiet = start + Duration::from_secs(200);
+        audio.observe(false, quiet);
+        assert!(audio.settle(quiet + AUDIO_HOLD));
+        assert!(!audio.shown());
+        assert!(audio.heard_recently(quiet + AUDIO_HOLD));
+        assert!(audio.heard_recently(quiet + RECENTLY_AUDIBLE - Duration::from_millis(1)));
+        assert!(!audio.heard_recently(quiet + RECENTLY_AUDIBLE));
+        audio.observe(true, quiet + Duration::from_secs(5));
+        audio.silence();
+        assert!(!audio.heard_recently(quiet + Duration::from_secs(6)));
     }
 }

@@ -64,8 +64,10 @@ static INSTALL_AFTER_EXIT: Mutex<Option<(Parked, std::path::PathBuf)>> = Mutex::
 
 const SUPPORTED: bool = !cfg!(debug_assertions) && cfg!(any(target_os = "macos", windows));
 
+/// Zephium Omni updates itself too, from the fork's own feed and key
+/// (`tauri.omni.conf.json`); its builds never take official Zephium's.
 fn supported_identity(native_release: bool, identifier: &str) -> bool {
-    native_release && identifier == "app.zephium"
+    native_release && matches!(identifier, "app.zephium" | "app.zephium.omni")
 }
 
 fn supported(app: &tauri::AppHandle) -> bool {
@@ -621,11 +623,11 @@ pub(crate) fn finish_after_exit(clean: bool) {
 #[cfg(target_os = "windows")]
 fn explain_deferred_update() {
     rfd::MessageDialog::new()
-        .set_title(menu_text::label("Zephium update postponed"))
+        .set_title(menu_text::label("Zephium Omni update postponed"))
         .set_level(rfd::MessageLevel::Warning)
         .set_description(menu_text::message(
             "native_update_postponed_message",
-            "Zephium could not finish the update safely. The downloaded update has been kept. Open Zephium again to retry from Settings → About.",
+            "Zephium Omni could not finish the update safely. The downloaded update has been kept. Open Zephium Omni again to retry from Settings → About.",
         ))
         .set_buttons(rfd::MessageButtons::Ok)
         .show();
@@ -686,6 +688,8 @@ mod tests {
     #[test]
     fn only_the_release_production_identity_can_use_the_production_updater() {
         assert!(supported_identity(true, "app.zephium"));
+        assert!(supported_identity(true, "app.zephium.omni"));
+        assert!(!supported_identity(false, "app.zephium.omni"));
         for identifier in [
             "app.zephium.dev",
             "app.zephium.protection-qa",
@@ -731,7 +735,7 @@ mod tests {
             .split("/// Opens the system")
             .next()
             .unwrap();
-        assert!(dialog.contains(".set_title(menu_text::label(\"Zephium update postponed\"))"));
+        assert!(dialog.contains(".set_title(menu_text::label(\"Zephium Omni update postponed\"))"));
         assert!(dialog.contains(".set_description(menu_text::message("));
         assert!(dialog.contains("\"native_update_postponed_message\""));
     }

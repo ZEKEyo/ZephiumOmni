@@ -914,6 +914,7 @@ impl Shell {
             Command::Activate(id) => {
                 let _ = self.operation_activate(id);
             }
+            Command::FocusPage(id) => self.focus_active_page(id),
             Command::SetTabEssential {
                 id,
                 essential,

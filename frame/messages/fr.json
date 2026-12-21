@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "Les téléchargements en cours seront interrompus, ainsi que les tâches lancées dans Travail.",
   "native_relaunch_stops_downloads": "Les téléchargements en cours seront interrompus.",
   "native_relaunch_stops_work": "Les tâches en cours dans Travail seront interrompues.",
-  "native_zephium_update_postponed": "Mise à jour de Zephium reportée",
+  "native_zephium_omni_update_postponed": "Mise à jour de Zephium reportée",
   "native_update_postponed_message": "Zephium n’a pas pu terminer la mise à jour en toute sécurité. Le fichier téléchargé a été conservé. Rouvrez Zephium, puis réessayez dans Réglages → À propos.",
   "native_quit_anyway": "Quitter quand même",
   "native_cancel": "Annuler",

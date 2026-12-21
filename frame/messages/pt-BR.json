@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "Os downloads e as atividades em andamento no modo Trabalho serão interrompidos.",
   "native_relaunch_stops_downloads": "Os downloads em andamento serão interrompidos.",
   "native_relaunch_stops_work": "As atividades em andamento no modo Trabalho serão interrompidas.",
-  "native_zephium_update_postponed": "Atualização do Zephium adiada",
+  "native_zephium_omni_update_postponed": "Atualização do Zephium adiada",
   "native_update_postponed_message": "O Zephium não conseguiu concluir a atualização com segurança. A atualização baixada foi mantida. Abra o Zephium novamente e tente de novo em Ajustes → Sobre.",
   "native_quit_anyway": "Sair mesmo assim",
   "native_cancel": "Cancelar",

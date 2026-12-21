@@ -7,3 +7,5 @@ export type {
   ImportProblem,
   ImportSource,
 } from "./browser-import.svelte";
+export { hasExtensions, listExtensions, storePage } from "./extensions";
+export type { ImportedExtension } from "./extensions";

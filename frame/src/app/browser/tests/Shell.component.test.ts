@@ -13,6 +13,7 @@ import Shell from "../Shell.svelte";
 
 const native = vi.hoisted(() => ({
   activate: vi.fn(async (_id: string) => ({ accepted: true, operation_id: null })),
+  focusPage: vi.fn(async (_id: string) => {}),
 }));
 
 // tabs.dispose() drops listeners but keeps the last projection. Each test
@@ -39,6 +40,7 @@ vi.mock("$shared/ipc/bindings", async () => {
     },
     tabsBootstrap: async () => {},
     tabsActivate: native.activate,
+    tabsFocusPage: native.focusPage,
     sidebarSetHidden: async () => {},
   });
 });
@@ -98,11 +100,14 @@ test("top tabs follow the confirmed layout and keep a single native presentation
   expect(strip()!.querySelector("[data-zephium-tab-url]")).toBeNull();
   await page.elementLocator(strip()!).getByRole("button", { name: "Second", exact: true }).click();
   expect(native.activate).toHaveBeenCalledExactlyOnceWith("second");
+  // Zephium Omni: the chosen tab's page takes the keyboard, as in Chrome.
+  expect(native.focusPage).toHaveBeenCalledExactlyOnceWith("second");
   expect(strip()!.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe("First");
 
   emitNativeEvent("uiCommand", "browser.settings");
   flushSync();
-  expect(strip()).toBeNull();
+  // Zephium Omni: the tab row stays over Settings, as Chrome's does.
+  expect(strip()).not.toBeNull();
   emitNativeEvent("browserReturn", {
     ...items,
     projection_revision: revision(2),

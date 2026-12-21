@@ -12,7 +12,10 @@
     PageRequestView,
   } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
+  import { onDestroy } from "svelte";
   import { settle } from "$domain/operations";
+  import { holdChromeModal } from "$domain/surface";
+  import { columnAvoided } from "$session/sidebar-mode.svelte";
   import Icon from "$shared/ui/Icon";
   import Button from "$shared/ui/Button";
   import Field from "$shared/ui/Field";
@@ -25,6 +28,13 @@
   let username = $state("");
   let password = $state("");
   let fields = $state<HTMLDivElement>();
+
+  // Zephium Omni: with tabs above the page, or the sidebar off, the address
+  // field sits in the toolbar and a card dropped from it falls behind the
+  // page, out of reach. Native takes the pages off the screen while it is
+  // open, and the card stands in the middle of the window.
+  const centered = columnAvoided();
+  onDestroy(centered ? holdChromeModal() : () => {});
 
   // Signing in: the site, or the proxy in front of it, asks for a username
   // and password. Only the host is shown; the server's own text never is.
@@ -138,7 +148,14 @@
   }
 </script>
 
-<div class="page-request" role="alertdialog" aria-label={title} data-zephium-page-request>
+<div
+  class="page-request"
+  role="alertdialog"
+  aria-label={title}
+  aria-modal={centered || undefined}
+  data-centered={centered || undefined}
+  data-zephium-page-request
+>
   <div class="head">
     <Icon
       icon={auth ? LockIcon : app ? LinkSquare02Icon : download ? Download01Icon : Alert02Icon}
@@ -267,6 +284,24 @@
     border-radius: var(--radius-row);
     background: var(--color-fill);
     color: var(--color-text);
+  }
+
+  .page-request[data-centered] {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 51;
+    box-sizing: border-box;
+    width: min(380px, calc(100vw - 32px));
+    max-height: calc(100vh - 56px);
+    margin: 0;
+    padding: 16px;
+    overflow-y: auto;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-panel);
+    background: var(--color-raised);
+    box-shadow: var(--shadow-overlay);
+    translate: -50% -50%;
   }
 
   .head {

@@ -97,7 +97,17 @@ mod windows {
         RRF_RT_REG_BINARY, RRF_RT_REG_SZ,
     };
 
-    const NAME: &str = "Zephium";
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+    /// Zephium Omni: the `Run` value is named for this install's product, so
+    /// an install beside official Zephium keeps a value of its own.
+    pub(super) fn claim(product: &str) {
+        let _ = NAME.set(product.to_owned());
+    }
+
+    fn name() -> &'static str {
+        NAME.get().map_or("Zephium", String::as_str)
+    }
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED: &str =
         r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
@@ -111,7 +121,7 @@ mod windows {
         flags: ::windows::Win32::System::Registry::REG_ROUTINE_FLAGS,
     ) -> Option<Vec<u8>> {
         let key = wide(key);
-        let name = wide(NAME);
+        let name = wide(name());
         let mut buffer = [0u8; 1024];
         let mut size = buffer.len() as u32;
         // SAFETY: the buffer and its byte size describe the same live array.
@@ -135,7 +145,7 @@ mod windows {
         data: &[u8],
     ) -> bool {
         let key = wide(key);
-        let name = wide(NAME);
+        let name = wide(name());
         let mut handle = HKEY::default();
         // SAFETY: pointers come from live buffers; the handle is closed below.
         unsafe {
@@ -161,7 +171,7 @@ mod windows {
 
     fn delete(key: &str) {
         let key = wide(key);
-        let name = wide(NAME);
+        let name = wide(name());
         // SAFETY: both strings outlive the call.
         let _ = unsafe {
             RegDeleteKeyValueW(
@@ -217,6 +227,15 @@ mod windows {
             let _ = write(APPROVED, REG_BINARY, &record);
         }
     }
+}
+
+/// Zephium Omni: names this install's login entry for its product; called
+/// once at launch.
+pub(crate) fn claim(product: &str) {
+    #[cfg(target_os = "windows")]
+    windows::claim(product);
+    #[cfg(not(target_os = "windows"))]
+    let _ = product;
 }
 
 fn status() -> LoginItemStatus {

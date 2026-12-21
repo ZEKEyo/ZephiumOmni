@@ -475,6 +475,14 @@
     sidebarBody?.clearSelection();
     selectTab(id);
   }
+  // Zephium Omni: a tab chosen in the row above the page hands its page the
+  // keyboard, as Chrome's do. Extensions on Windows learn which tab is in
+  // front only from the page that has the keyboard.
+  function selectFromStrip(id: string) {
+    const plain = !splitting && !inWork;
+    selectSingle(id);
+    if (plain) tabs.focusPage(id);
+  }
   function selectTab(id: string) {
     if (splitting) {
       if (id === tabs.activeId()) return;
@@ -688,7 +696,7 @@
     {#if addressOnTop}
       {#key tabs.activeSpaceId()}<TabStrip
           closable={closableTabs}
-          onSelect={selectSingle}
+          onSelect={selectFromStrip}
           switcher={openSwitcher}
         />{/key}
     {/if}

@@ -175,7 +175,7 @@ mod tests {
                 "native_relaunch_stops_downloads_work",
                 "native_relaunch_stops_downloads",
                 "native_relaunch_stops_work",
-                "native_zephium_update_postponed",
+                "native_zephium_omni_update_postponed",
                 "native_update_postponed_message",
                 "native_quit_anyway",
                 "native_cancel",

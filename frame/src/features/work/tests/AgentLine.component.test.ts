@@ -505,7 +505,7 @@ test("every run that ended early says why in Rust's words, or calmly that it sto
   };
   const interrupted = await render(AgentLine, { session: left });
   await expect
-    .element(interrupted.getByText("Zephium closed during this run", { exact: true }))
+    .element(interrupted.getByText("Zephium Omni closed during this run", { exact: true }))
     .toBeVisible();
   await interrupted.unmount();
   left.dispose();

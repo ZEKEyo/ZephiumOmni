@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "進行中的下載和「工作」中正在執行的任務都會停止。",
   "native_relaunch_stops_downloads": "進行中的下載會停止。",
   "native_relaunch_stops_work": "「工作」中正在執行的任務會停止。",
-  "native_zephium_update_postponed": "已延後更新 Zephium",
+  "native_zephium_omni_update_postponed": "已延後更新 Zephium",
   "native_update_postponed_message": "Zephium 無法安全地完成更新。已保留下載的更新。請重新開啟 Zephium，前往「設定」→「關於」再試一次。",
   "native_quit_anyway": "仍要結束",
   "native_cancel": "取消",

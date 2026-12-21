@@ -257,6 +257,22 @@ impl Shell {
         Some((id, self.focus_tab(id)))
     }
 
+    /// Zephium Omni: gives the keyboard to `id`'s page when it is the tab in
+    /// front of the focused window and has a page to take it, as a browser's
+    /// tab row does. Extensions on Windows learn which tab is in front only
+    /// from the page that has the keyboard. A browser page in front, or a
+    /// tab not yet showing a page, keeps it where it is.
+    pub(super) fn focus_active_page(&self, id: ItemId) {
+        if self.active_browser_page().is_some() {
+            return;
+        }
+        let active = self.windows.focused().and_then(|window| window.active);
+        if active != Some(id) || !self.items.tab(id).is_some_and(TabState::has_view) {
+            return;
+        }
+        let _ = self.engine.focus_page(id);
+    }
+
     /// Moves window focus to `id`: lifecycle bookkeeping plus a lazy view.
     pub(super) fn focus_tab(&mut self, id: ItemId) -> Vec<Effect> {
         let Some((profile, space)) = self.windows.focused().map(|win| (win.profile, win.space))

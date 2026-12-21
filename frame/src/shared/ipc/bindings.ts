@@ -254,6 +254,12 @@ export const commands = {
 	tabsBootstrap: () => __TAURI_INVOKE<void>("tabs_bootstrap"),
 	tabsOpen: () => __TAURI_INVOKE<OperationAdmission>("tabs_open"),
 	tabsActivate: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_activate", { id }),
+	/**
+	 *  Zephium Omni: gives the keyboard to the page of the focused window's
+	 *  active tab, as a browser's tab row does when a tab is chosen there.
+	 *  Extensions learn which tab is in front from the page that has it.
+	 */
+	tabsFocusPage: (id: string) => __TAURI_INVOKE<void>("tabs_focus_page", { id }),
 	tabsClose: (id: string) => __TAURI_INVOKE<OperationAdmission>("tabs_close", { id }),
 	tabsSetEssential: (id: string, essential: boolean, before: string | null) => __TAURI_INVOKE<OperationAdmission>("tabs_set_essential", { id, essential, before }),
 	/**
@@ -690,6 +696,11 @@ export const commands = {
 	importCancel: () => __TAURI_INVOKE<boolean>("import_cancel"),
 	/**  Opens the system setting a source needs (Safari: Full Disk Access). */
 	importOpenPermission: (source: string) => __TAURI_INVOKE<boolean>("import_open_permission", { source }),
+	/**
+	 *  Zephium Omni: the extensions one profile of a source has, by name. Empty
+	 *  when the source has none Zephium could install, or cannot be read.
+	 */
+	importExtensions: (source: string, profile: string) => __TAURI_INVOKE<ImportExtensionView[]>("import_extensions", { source, profile }),
 	exportBrowserData: (kind: ExportKindView) => __TAURI_INVOKE<ExportOutcomeView>("export_browser_data", { kind }),
 	historyMenuPopup: (id: string, forward: boolean, x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("history_menu_popup", { id, forward, x, y }),
 	pageSource: (id: string) => __TAURI_INVOKE<{
@@ -1712,6 +1723,22 @@ export type IconRef = {
  *  cache, so delivery is tracked per surface rather than broadcast.
  */
 export type IconSurface = "chrome" | "panel";
+
+/**
+ *  Zephium Omni: an extension another browser's profile has, for chrome to
+ *  offer from a store. Listing installs nothing.
+ */
+export type ImportExtensionView = {
+	/**  The other browser's id for it: 32 letters from a to p. */
+	id: string,
+	/**  As the other browser shows it; empty when the package does not say. */
+	name: string,
+	/**
+	 *  The Chrome Web Store lists it under the same id; otherwise it is found
+	 *  there by name.
+	 */
+	chrome_store: boolean,
+};
 
 /**  The running import, whole, each time it moves. */
 export type ImportJobView = {

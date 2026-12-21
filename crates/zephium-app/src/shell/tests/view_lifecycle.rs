@@ -761,6 +761,47 @@ fn hidden_idle_views_go_dormant_and_wake_on_show() {
     assert!(layout < dormant, "a view must be hidden before suspension");
 }
 
+/// Zephium Omni: a music page is quiet for a moment between two tracks; put
+/// to sleep then, it never starts the next one.
+#[test]
+fn a_hidden_page_between_two_tracks_stays_awake() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let player = active_id(&screen);
+    navigate_and_commit(&mut shell, player, "music.example");
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    navigate_and_commit(&mut shell, second, "github.com");
+    shell.residency.dormant_min = std::time::Duration::ZERO;
+    let asleep = |engine: &FakeEngine| {
+        engine
+            .calls()
+            .iter()
+            .rev()
+            .find(|c| c.starts_with("dormant"))
+            .is_some_and(|c| c.split_whitespace().any(|id| id == player.to_string()))
+    };
+
+    shell.handle(Command::Engine(EngineEvent::AudioChanged {
+        id: player,
+        audible: true,
+    }));
+    shell.handle(Command::Tick);
+    assert!(!asleep(&engine), "audible");
+    shell.handle(Command::Engine(EngineEvent::AudioChanged {
+        id: player,
+        audible: false,
+    }));
+    shell.settle_audio(
+        std::time::Instant::now()
+            + zephium_core::audio::AUDIO_HOLD
+            + std::time::Duration::from_millis(50),
+    );
+    assert!(!shell.items.tab(player).unwrap().audio.shown());
+    shell.handle(Command::Tick);
+    assert!(!asleep(&engine), "between tracks");
+}
+
 #[test]
 fn hidden_pages_with_sound_capture_or_picture_in_picture_stay_awake() {
     use zephium_core::ports::engine::{CaptureDeviceState, MediaCaptureState};

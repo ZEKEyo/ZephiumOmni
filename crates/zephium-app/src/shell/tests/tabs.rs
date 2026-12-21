@@ -61,6 +61,36 @@ fn switching_tabs_shows_only_active() {
 }
 
 #[test]
+fn a_tab_chosen_in_the_tab_row_hands_its_page_the_keyboard() {
+    let (mut shell, engine, screen) = setup();
+    shell.handle(Command::Bootstrap);
+    let first = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id: first,
+        input: "example.com".into(),
+    });
+    shell.handle(Command::Open);
+    let second = active_id(&screen);
+    shell.handle(Command::Navigate {
+        id: second,
+        input: "github.com".into(),
+    });
+    let focused = |id: ItemId| {
+        let focus = format!("focus {id}");
+        engine.calls().iter().filter(|call| **call == focus).count()
+    };
+
+    shell.handle(Command::Activate(first));
+    shell.handle(Command::FocusPage(first));
+    assert_eq!(focused(first), 1);
+
+    // Only the tab in front takes the keyboard; a stale request for another
+    // leaves it where it is.
+    shell.handle(Command::FocusPage(second));
+    assert_eq!(focused(second), 0);
+}
+
+#[test]
 fn recently_closed_tab_restores_with_a_fresh_identity_and_durable_metadata() {
     let store = Arc::new(FakeStore::default());
     let (mut shell, engine, screen) = setup_with(store.clone());

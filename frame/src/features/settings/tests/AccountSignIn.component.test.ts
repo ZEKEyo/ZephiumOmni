@@ -119,9 +119,11 @@ test("what the page has to say stands in the sheet, not above it", async () => {
   native.get.mockResolvedValue(reply(account({ update_required: true })));
   const screen = await render(AccountPage);
   await expect
-    .element(screen.getByText("This server asks for a newer version of Zephium.", { exact: false }))
+    .element(
+      screen.getByText("This server asks for a newer version of Zephium Omni.", { exact: false }),
+    )
     .toBeVisible();
-  expect(sheet().textContent).toContain("Update Zephium to keep using your account here.");
+  expect(sheet().textContent).toContain("Update Zephium Omni to keep using your account here.");
 });
 
 test("the steps trade by opacity and a slide, and by nothing when motion is reduced", async () => {

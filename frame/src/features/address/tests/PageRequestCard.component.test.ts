@@ -8,18 +8,27 @@ const answers = vi.hoisted(() =>
   vi.fn(async (): Promise<OperationAdmission> => ({ accepted: true, operation_id: null })),
 );
 const pageAnswers = vi.hoisted(() => vi.fn(async () => ({ accepted: true, operation_id: null })));
+const layout = vi.hoisted(() => ({
+  avoided: false,
+  modal: vi.fn(async (_open: boolean) => {}),
+}));
+
+vi.mock("$session/sidebar-mode.svelte", () => ({ columnAvoided: () => layout.avoided }));
 
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
   return mockBindings({
     tabsAnswerSignIn: answers as never,
     tabsAnswerPageRequest: pageAnswers as never,
+    chromeModal: layout.modal as never,
   });
 });
 
 afterEach(() => {
   answers.mockClear();
   pageAnswers.mockClear();
+  layout.modal.mockClear();
+  layout.avoided = false;
 });
 
 function signIn(overrides: Partial<Extract<PageRequestView, { kind: "http_auth" }>> = {}) {
@@ -279,4 +288,31 @@ test("an embedded refusal identifies child content and offers only dismissal", a
     .not.toBeInTheDocument();
   await userEvent.click(page.getByRole("button", { name: "OK", exact: true }));
   expect(pageAnswers).toHaveBeenCalledExactlyOnceWith("tab-1", 10, "dismiss");
+});
+
+// Zephium Omni: with tabs above the page the address field is in the
+// toolbar, and a card dropped from it would sit behind the page.
+test("with tabs above the page the card stands in the middle of the window over hidden pages", async () => {
+  layout.avoided = true;
+  const screen = await download();
+  const card = page.getByRole("alertdialog");
+
+  await expect.element(card).toHaveAttribute("aria-modal", "true");
+  const box = card.element().getBoundingClientRect();
+  expect(getComputedStyle(card.element()).position).toBe("fixed");
+  expect(Math.abs(box.left + box.width / 2 - window.innerWidth / 2)).toBeLessThan(2);
+  expect(Math.abs(box.top + box.height / 2 - window.innerHeight / 2)).toBeLessThan(2);
+  await expect.poll(() => layout.modal.mock.calls.at(-1)?.[0]).toBe(true);
+
+  await screen.unmount();
+  await expect.poll(() => layout.modal.mock.calls.at(-1)?.[0]).toBe(false);
+});
+
+test("in the sidebar the card stays under the address field and leaves pages shown", async () => {
+  download();
+  const card = page.getByRole("alertdialog");
+
+  await expect.element(card).toBeVisible();
+  expect(getComputedStyle(card.element()).position).toBe("static");
+  expect(layout.modal).not.toHaveBeenCalled();
 });

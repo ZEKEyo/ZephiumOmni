@@ -541,8 +541,10 @@ impl Shell {
     /// Suspending or discarding would cut off what the person hears, watches
     /// in picture in picture, or sends from a camera or microphone.
     pub(super) fn keeps_running(&self, id: ItemId) -> bool {
+        let now = std::time::Instant::now();
         self.items.tab(id).is_some_and(|tab| {
             tab.audio.shown()
+                || tab.audio.heard_recently(now)
                 || tab
                     .capture
                     .as_ref()

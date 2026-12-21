@@ -43,7 +43,10 @@ vi.mock("$shared/ipc/bindings", async () => {
 let clock = Date.now();
 const stamp = () => revision((clock += 1));
 
-afterEach(() => {
+afterEach(async () => {
+  // Zephium Omni: a press on a menu's button just after its menu closed is
+  // taken as the press that closed it; each test is a fresh press.
+  await new Promise((resolve) => setTimeout(resolve, 450));
   tabs.dispose();
   surface.dispose();
   preferences.dispose();

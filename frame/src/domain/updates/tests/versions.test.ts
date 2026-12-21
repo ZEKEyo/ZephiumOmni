@@ -25,6 +25,12 @@ describe("versions", () => {
     expect(releaseNotesUrl("1.0.3")).toBe("https://zephium.app/changelog#v1-0-3");
     expect(releaseNotesUrl("1.0.0-beta.2")).toBe("https://zephium.app/changelog#v1-0-0-beta-2");
     expect(releaseNotesUrl("1.0.0+7")).toBe("https://zephium.app/changelog#v1-0-0");
+    expect(releaseNotesUrl("1.0.5-omni.12")).toBe(
+      "https://github.com/ZEKEyo/ZephiumOmni/releases/tag/omni-latest",
+    );
+    expect(releaseNotesUrl("1.0.5-omnibus.1")).toBe(
+      "https://zephium.app/changelog#v1-0-5-omnibus-1",
+    );
   });
 
   it("surfaces only platform updates a person can install", () => {

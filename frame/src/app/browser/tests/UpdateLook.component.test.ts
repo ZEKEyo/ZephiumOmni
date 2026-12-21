@@ -88,7 +88,7 @@ test("the card and the pill sit between a download and the dock", async () => {
   await start(false);
   await page.viewport(420, 520);
   const screen = await render(UpdateLook, { props: { download: true } });
-  await expect.element(screen.getByText("Zephium updated to 1.0.1")).toBeVisible();
+  await expect.element(screen.getByText("Zephium Omni updated to 1.0.1")).toBeVisible();
   await expect
     .element(screen.getByText("Page dialogs show instead of answering for you"))
     .toBeVisible();

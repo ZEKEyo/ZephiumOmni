@@ -285,6 +285,53 @@ pub(crate) fn import_open_permission(caller: WebviewWindow, source: String) -> b
     false
 }
 
+/// Zephium Omni: an extension another browser's profile has, for chrome to
+/// offer from a store. Listing installs nothing.
+#[derive(Clone, Debug, Serialize, Deserialize, specta::Type)]
+pub(crate) struct ImportExtensionView {
+    /// The other browser's id for it: 32 letters from a to p.
+    id: String,
+    /// As the other browser shows it; empty when the package does not say.
+    name: String,
+    /// The Chrome Web Store lists it under the same id; otherwise it is found
+    /// there by name.
+    chrome_store: bool,
+}
+
+/// Zephium Omni: the extensions one profile of a source has, by name. Empty
+/// when the source has none Zephium could install, or cannot be read.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn import_extensions(
+    caller: WebviewWindow,
+    source: String,
+    profile: String,
+) -> Vec<ImportExtensionView> {
+    if !authorize(&caller, CallerPolicy::Main, "import_extensions")
+        || !bounded(&profile, MAX_PROFILE_ID_BYTES)
+    {
+        return Vec::new();
+    }
+    let Some(browser) = Browser::from_id(&source) else {
+        return Vec::new();
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let locations = Locations::from_env().ok_or(ImportError::Missing)?;
+        zephium_import::extensions(&locations, browser, &profile)
+    })
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .unwrap_or_default()
+    .into_iter()
+    .map(|extension| ImportExtensionView {
+        id: extension.id,
+        name: extension.name,
+        chrome_store: extension.chrome_store,
+    })
+    .collect()
+}
+
 async fn run(
     app: &tauri::AppHandle,
     browser: Browser,

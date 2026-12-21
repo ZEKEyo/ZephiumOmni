@@ -116,6 +116,9 @@ export function dispose() {
 
 export const open = () => void commands.tabsOpen();
 export const activate = (id: string) => void commands.tabsActivate(id);
+/** Zephium Omni: hands the keyboard to the page of the tab just chosen, once
+ *  it is the one in front, as a browser's tab row does. */
+export const focusPage = (id: string) => void commands.tabsFocusPage(id).catch(() => {});
 export const close = (id: string) => void commands.tabsClose(id);
 /** The window's one tab, with nothing open in it yet. Closing it would only
  *  put another empty tab in its place, so it offers no close. */

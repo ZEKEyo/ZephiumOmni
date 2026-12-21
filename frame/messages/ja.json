@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "進行中のダウンロードと「ワーク」で実行中の処理は停止します。",
   "native_relaunch_stops_downloads": "進行中のダウンロードは停止します。",
   "native_relaunch_stops_work": "「ワーク」で実行中の処理は停止します。",
-  "native_zephium_update_postponed": "Zephium のアップデートを延期しました",
+  "native_zephium_omni_update_postponed": "Zephium のアップデートを延期しました",
   "native_update_postponed_message": "アップデートを安全に完了できませんでした。ダウンロード済みのアップデートは保存されています。Zephium を開き直し、「設定」→「情報」からもう一度お試しください。",
   "native_quit_anyway": "このまま終了",
   "native_cancel": "キャンセル",

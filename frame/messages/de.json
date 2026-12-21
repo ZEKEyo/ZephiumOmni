@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "Laufende Downloads und Vorgänge in „Arbeit“ werden abgebrochen.",
   "native_relaunch_stops_downloads": "Laufende Downloads werden abgebrochen.",
   "native_relaunch_stops_work": "Laufende Vorgänge in „Arbeit“ werden abgebrochen.",
-  "native_zephium_update_postponed": "Zephium-Update verschoben",
+  "native_zephium_omni_update_postponed": "Zephium-Update verschoben",
   "native_update_postponed_message": "Zephium konnte das Update nicht sicher abschließen. Das heruntergeladene Update wurde aufbewahrt. Öffne Zephium erneut und versuche es unter „Einstellungen → Info“ noch einmal.",
   "native_quit_anyway": "Trotzdem beenden",
   "native_cancel": "Abbrechen",

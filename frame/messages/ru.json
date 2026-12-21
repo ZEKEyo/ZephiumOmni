@@ -3867,7 +3867,7 @@
   "native_relaunch_stops_downloads_work": "Загрузки и выполняемые задачи в разделе «Работа» будут остановлены.",
   "native_relaunch_stops_downloads": "Текущие загрузки будут остановлены.",
   "native_relaunch_stops_work": "Выполняемые задачи в разделе «Работа» будут остановлены.",
-  "native_zephium_update_postponed": "Обновление Zephium отложено",
+  "native_zephium_omni_update_postponed": "Обновление Zephium отложено",
   "native_update_postponed_message": "Zephium не удалось безопасно завершить обновление. Загруженное обновление сохранено. Снова откройте Zephium и повторите попытку в разделе «Настройки → О программе».",
   "native_quit_anyway": "Всё равно завершить",
   "native_cancel": "Отмена",

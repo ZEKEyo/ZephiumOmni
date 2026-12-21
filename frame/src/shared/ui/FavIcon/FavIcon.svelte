@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { IconSvgElement } from "@hugeicons/svelte";
+  import { keepPainted } from "$shared/lib/repaint";
   import Icon from "../Icon/Icon.svelte";
 
   type Props = {
@@ -36,8 +37,9 @@
 
   $effect(() => {
     const pixels = image;
-    if (!pixels || !canvas) return;
-    canvas.getContext("2d")?.putImageData(pixels, 0, 0);
+    const target = canvas;
+    if (!pixels || !target) return;
+    return keepPainted(target, () => target.getContext("2d")?.putImageData(pixels, 0, 0));
   });
 </script>
 

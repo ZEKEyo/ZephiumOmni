@@ -79,14 +79,16 @@ test("a failed preference reset leaves keyboard shortcuts alone until retry", as
     .toBeVisible();
   expect(native.resetKeys).not.toHaveBeenCalled();
   await reset();
-  await expect.element(screen.getByText("Settings are back to how Zephium ships.")).toBeVisible();
+  await expect
+    .element(screen.getByText("Settings are back to how Zephium Omni ships."))
+    .toBeVisible();
   expect(native.resetKeys).toHaveBeenCalledExactlyOnceWith(null);
 });
 
 test("updates are checked, downloaded and relaunched from About", async () => {
   native.status = { state: "upToDate" };
   const screen = await render(AboutPage);
-  await expect.element(screen.getByText("Zephium is up to date")).toBeVisible();
+  await expect.element(screen.getByText("Zephium Omni is up to date")).toBeVisible();
   await expect.element(screen.getByText("Version 1.0.1")).toBeVisible();
 
   await screen.getByRole("button", { name: "Check now" }).click();

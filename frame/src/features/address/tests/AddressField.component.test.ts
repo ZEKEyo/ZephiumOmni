@@ -18,7 +18,10 @@ const native = vi.hoisted(() => ({
   answer: vi.fn(async () => ({ accepted: true, operation_id: null })),
 }));
 
-vi.mock("$domain/surface", () => ({ surface: { currentPage: () => native.page } }));
+vi.mock("$domain/surface", () => ({
+  surface: { currentPage: () => native.page },
+  holdChromeModal: () => () => {},
+}));
 vi.mock("$domain/permissions", () => ({
   sitePermissions: { list: async () => null, set: async () => true },
 }));

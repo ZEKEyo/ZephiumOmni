@@ -6,6 +6,7 @@
   import SettingsGroup from "$shared/ui/SettingsGroup";
   import SettingsRow from "$shared/ui/SettingsRow";
   import ClassicPreset from "../ClassicPreset.svelte";
+  import ImportExtensions from "../ImportExtensions.svelte";
   import PreferenceSelect from "../PreferenceSelect.svelte";
   import PreferenceSwitch from "../PreferenceSwitch.svelte";
 
@@ -19,6 +20,7 @@
     m.omni_change_bar,
     m.omni_change_prompts,
     m.omni_change_sidebar,
+    m.omni_change_import_extensions,
   ];
 </script>
 
@@ -55,6 +57,8 @@
     />
   </SettingsRow>
 </SettingsGroup>
+
+<SettingsGroup title={m.omni_extensions_title()}><ImportExtensions /></SettingsGroup>
 
 <SettingsGroup title={m.omni_group_changes()}>
   <ul class="omni-changes">

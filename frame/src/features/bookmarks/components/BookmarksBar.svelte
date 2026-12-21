@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { ArrowRight01Icon, Folder01Icon } from "@hugeicons/core-free-icons";
+  import { ArrowRight01Icon, Folder01Icon, Globe02Icon } from "@hugeicons/core-free-icons";
   import type { BookmarkView } from "$shared/ipc/bindings";
   import { commands } from "$shared/ipc/bindings";
   import { browserImport } from "$domain/browser-import";
@@ -128,27 +128,100 @@
     open(item, true);
   }
 
-  // Folders show a folder and pages their site's icon, as in Chrome's
-  // bookmark menus. A folder opens in a menu of its own at the same place,
-  // which the button that opened the first one also closes.
-  function rowsFor(
+  // Pages show their site's icon, as in Chrome's bookmark menus. A folder in
+  // a menu opens as a submenu holding what it holds, so pointing at it shows
+  // its bookmarks; a folder too deep or too full for that opens a menu of its
+  // own at the same place, which the button that opened the first one also
+  // closes.
+  const MENU_ROWS = 64;
+  const SUBMENU_ROWS = 24;
+  const SUBMENU_FOLDERS = 16;
+
+  const folderName = (item: BookmarkView) => item.title.trim() || m.bookmarks_untitled_folder();
+
+  function pageRow(item: BookmarkView, submenu?: string): ToolbarMenuRow {
+    return {
+      label: item.title.trim() || item.url || "",
+      icon: menuIcon(favicons.mark(item.icon, item.url)?.image) ?? pageMenuIcon(),
+      submenu,
+      choose: () => open(item, false),
+    };
+  }
+
+  function folderRow(
+    item: BookmarkView,
+    anchor: DOMRect,
+    key: string,
+    submenu?: string,
+  ): ToolbarMenuRow {
+    return {
+      label: `${folderName(item)} ›`,
+      icon: folderMenuIcon(),
+      submenu,
+      choose: () => holdMenu(key, openFolder(item, anchor, key)),
+    };
+  }
+
+  /** The rows of a menu listing `entries`. Native draws at most MENU_ROWS
+   *  rows, submenus' rows included, so folders become submenus in order
+   *  while there is room. */
+  async function menuRows(
+    owner: string,
     entries: readonly BookmarkView[],
     anchor: DOMRect,
     key: string,
-  ): ToolbarMenuRow[] {
-    return entries.map((item) =>
-      item.url === null
-        ? {
-            label: `${item.title || m.bookmarks_untitled_folder()} ›`,
-            icon: folderMenuIcon(),
-            choose: () => holdMenu(key, openFolder(item, anchor, key)),
-          }
-        : {
-            label: item.title || item.url,
-            icon: menuIcon(favicons.mark(item.icon, item.url)?.image) ?? pageMenuIcon(),
-            choose: () => open(item, false),
-          },
+  ): Promise<ToolbarMenuRow[]> {
+    const listed = entries.slice(0, MENU_ROWS);
+    const folders = listed.filter((item) => item.url === null).slice(0, SUBMENU_FOLDERS);
+    const inside = new Map(
+      await Promise.all(
+        folders.map(async (folder) => [folder.id, await list(owner, folder.id)] as const),
+      ),
     );
+    let room = MENU_ROWS - listed.length;
+    const names: string[] = [];
+    const rows: ToolbarMenuRow[] = [];
+    for (const item of listed) {
+      if (item.url !== null) {
+        rows.push(pageRow(item));
+        continue;
+      }
+      const children = inside.get(item.id);
+      if (!children) {
+        rows.push(folderRow(item, anchor, key));
+        continue;
+      }
+      const shown = children.slice(0, SUBMENU_ROWS);
+      const more = children.length > shown.length;
+      // The submenu takes the folder's own row and as many again as it shows.
+      const takes = Math.max(1, shown.length + (more ? 1 : 0)) - 1;
+      if (takes > room) {
+        rows.push(folderRow(item, anchor, key));
+        continue;
+      }
+      room -= takes;
+      // Neighbouring rows naming one submenu share it, so two folders of
+      // one name are told apart by a mark that draws nothing.
+      let name = folderName(item);
+      while (names.includes(name)) name += "\u200b";
+      names.push(name);
+      if (shown.length === 0)
+        rows.push({
+          label: m.bookmarks_empty_folder(),
+          enabled: false,
+          submenu: name,
+          choose() {},
+        });
+      for (const child of shown)
+        rows.push(child.url === null ? folderRow(child, anchor, key, name) : pageRow(child, name));
+      if (more)
+        rows.push({
+          label: m.bookmarks_folder_rest({ count: children.length }),
+          submenu: name,
+          choose: () => holdMenu(key, openFolder(item, anchor, key)),
+        });
+    }
+    return rows;
   }
 
   async function openFolder(folder: BookmarkView, anchor: DOMRect, key: string) {
@@ -162,32 +235,42 @@
       ]);
       return;
     }
-    await openToolbarMenu(anchor, rowsFor(children, anchor, key));
+    await openEntries(owner, children, anchor, key);
+  }
+
+  async function openEntries(
+    owner: string,
+    entries: readonly BookmarkView[],
+    anchor: DOMRect,
+    key: string,
+  ) {
+    const rows = await menuRows(owner, entries, anchor, key);
+    if (owner !== profile) return;
+    await openToolbarMenu(anchor, rows);
   }
 
   function openRest(event: MouseEvent) {
     const target = event.currentTarget;
-    if (!(target instanceof HTMLElement) || !row) return;
+    if (!(target instanceof HTMLElement) || !row || profile === null) return;
+    const owner = profile;
     const edge = row.getBoundingClientRect().right;
     const cut = [...row.children].flatMap((child, index) =>
       child.getBoundingClientRect().right > edge + 1 && shown[index] ? [shown[index]] : [],
     );
     if (cut.length === 0) return;
     const anchor = target.getBoundingClientRect();
-    toggleMenu("bookmarks-more", () =>
-      openToolbarMenu(anchor, rowsFor(cut, anchor, "bookmarks-more")),
-    );
+    toggleMenu("bookmarks-more", () => openEntries(owner, cut, anchor, "bookmarks-more"));
   }
 
   function openOthers(event: MouseEvent) {
     const target = event.currentTarget;
-    if (!(target instanceof HTMLElement)) return;
+    if (!(target instanceof HTMLElement) || profile === null) return;
+    const owner = profile;
     const anchor = target.getBoundingClientRect();
     // One import opens straight into its folder; several list theirs.
     const key = "bookmarks-other";
     if (others.length === 1) toggleMenu(key, () => openFolder(others[0]!, anchor, key));
-    else if (others.length > 1)
-      toggleMenu(key, () => openToolbarMenu(anchor, rowsFor(others, anchor, key)));
+    else if (others.length > 1) toggleMenu(key, () => openEntries(owner, others, anchor, key));
   }
 </script>
 
@@ -212,6 +295,8 @@
               image={favicons.mark(item.icon, item.url)?.image ?? null}
               tone={favicons.mark(item.icon, item.url)?.tone}
               size={14}
+              lit
+              fallback={Globe02Icon}
             />
           {/if}
           {#if item.title}<span class="title">{item.title}</span>{/if}

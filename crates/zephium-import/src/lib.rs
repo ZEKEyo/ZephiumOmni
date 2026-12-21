@@ -10,6 +10,7 @@
 
 mod arc;
 mod chromium;
+mod extensions;
 mod firefox;
 mod icons;
 mod mozlz4;
@@ -19,6 +20,7 @@ mod zen;
 
 use std::path::{Path, PathBuf};
 
+pub use extensions::{ImportedExtension, MAX_EXTENSIONS};
 pub use icons::{https_origin, SourceIcon, MAX_ICONS};
 pub use zephium_core::bookmarks::ImportNode;
 pub use zephium_core::ports::store::ImportedVisit;
@@ -428,6 +430,21 @@ pub fn essentials(
         Browser::Arc => arc::essentials(locations, profile),
         Browser::Zen => zen::essentials(&profile_dir(locations, browser, profile)?),
         _ => Ok(Vec::new()),
+    }
+}
+
+/// Zephium Omni: the extensions one profile has, so each can be fetched
+/// again from a store. Only browsers built on Chromium keep them in a shape
+/// Zephium can install; the rest have none to offer.
+pub fn extensions(
+    locations: &Locations,
+    browser: Browser,
+    profile: &str,
+) -> Result<Vec<ImportedExtension>, ImportError> {
+    match browser {
+        Browser::Safari => Ok(Vec::new()),
+        browser if browser.is_firefox_family() => Ok(Vec::new()),
+        browser => extensions::list(&profile_dir(locations, browser, profile)?),
     }
 }
 
