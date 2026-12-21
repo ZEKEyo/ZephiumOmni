@@ -10,15 +10,19 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+// Each running extension owns an observer. A popup or removal needs one more view.
+#[cfg(target_os = "windows")]
+const EXTENSION_VIEWS: usize = zephium_core::extensions::WINDOWS_RUNNING_EXTENSIONS + 1;
+#[cfg(not(target_os = "windows"))]
+const EXTENSION_VIEWS: usize = 0;
+
 /// The process-wide hard ceiling for native webview-like resources: the sum
 /// of every class budget, so no feature can silently consume tab or teardown
 /// capacity.
 #[cfg(feature = "agentic-browser")]
-pub(super) const MAX_NATIVE_VIEW_RESOURCES: usize =
-    83 + if cfg!(target_os = "windows") { 9 } else { 0 };
+pub(super) const MAX_NATIVE_VIEW_RESOURCES: usize = 83 + EXTENSION_VIEWS;
 #[cfg(not(feature = "agentic-browser"))]
-pub(super) const MAX_NATIVE_VIEW_RESOURCES: usize =
-    75 + if cfg!(target_os = "windows") { 9 } else { 0 };
+pub(super) const MAX_NATIVE_VIEW_RESOURCES: usize = 75 + EXTENSION_VIEWS;
 pub(super) const MAX_NATIVE_TEARDOWN_DEBTS: usize = 8;
 #[cfg(feature = "agentic-browser")]
 pub(super) const MAX_AGENT_CONTEXT_RESOURCES: usize = 8;
@@ -75,10 +79,10 @@ impl NativeResourceClass {
             Self::TeardownDebt => MAX_NATIVE_TEARDOWN_DEBTS,
             #[cfg(feature = "agentic-browser")]
             Self::AgentContext => MAX_AGENT_CONTEXT_RESOURCES,
-            // Eight observer pages and one foreground popup. This pool never
+            // The independent pool for extension views never
             // borrows tab, Work, warm-spare, or cleanup-debt capacity.
             #[cfg(target_os = "windows")]
-            Self::Extension => 9,
+            Self::Extension => EXTENSION_VIEWS,
             Self::TransientConstruction => 2,
         }
     }
@@ -318,6 +322,8 @@ mod tests {
 
     #[test]
     fn class_budgets_are_disjoint_and_sum_to_the_hard_ceiling() {
+        #[cfg(target_os = "windows")]
+        assert_eq!(NativeResourceClass::Extension.limit(), 65);
         assert_eq!(NativeResourceClass::Tab.limit(), 64);
         assert_eq!(NativeResourceClass::WarmSpare.limit(), 1);
         assert_eq!(NativeResourceClass::TeardownDebt.limit(), 8);

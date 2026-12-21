@@ -767,19 +767,20 @@ fn native_windows_runtime_recovery() {
     host(|h| h.close_windows_extension_popup());
     println!("RUNTIME_PASS one failed native popup close recovered and released parent/admission");
 
-    // Eight managers plus the one reserved popup/removal slot.
-    for index in 2..=8 {
+    // Fill the observer pool while retaining the popup/removal slot.
+    const LIMIT: usize = zephium_core::extensions::WINDOWS_RUNNING_EXTENSIONS;
+    for index in 2..=LIMIT as u128 {
         let next = package(&root, index);
         host(move |h| h.load_windows_extension(profile, next)).unwrap();
     }
-    let ninth = package(&root, 9);
-    let blocked = ninth.clone();
+    let waiter = package(&root, LIMIT as u128 + 1);
+    let blocked = waiter.clone();
     assert_eq!(
         host(move |h| h.load_windows_extension(profile, blocked)).unwrap_err(),
         zephium_core::extensions::WINDOWS_EXTENSION_CAPACITY_MESSAGE
     );
     // A disabled native package has no manager; removal uses the reserved slot.
-    let extra = ninth.clone();
+    let extra = waiter.clone();
     open_popup();
     host(move |h| {
         let core =
@@ -788,21 +789,22 @@ fn native_windows_runtime_recovery() {
         native::enable(&item, false).unwrap();
         h.remove_web_extension(profile, extra);
         assert!(!h.windows_view_admission_blocked(profile));
-        assert_eq!(h.windows_extensions.installs.len(), 8);
+        assert_eq!(h.windows_extensions.installs.len(), LIMIT);
     });
     // Before-native failure must not quarantine even when no temporary slot exists.
-    let ninth_failed = ninth.clone();
+    let waiter_failed = waiter.clone();
     host(move |h| {
         let reserved = h
             .native_resources
             .try_acquire(NativeResourceClass::Extension)
             .unwrap();
-        h.remove_web_extension(profile, ninth_failed);
+        h.remove_web_extension(profile, waiter_failed);
         assert!(!h.windows_view_admission_blocked(profile));
         drop(reserved);
     });
-    host(move |h| h.unload_web_extension(profile, ExtensionInstallId::from(8)));
-    host(move |h| h.load_windows_extension(profile, ninth)).unwrap();
+    let last = ExtensionInstallId::from(LIMIT as u128);
+    host(move |h| h.unload_web_extension(profile, last));
+    host(move |h| h.load_windows_extension(profile, waiter)).unwrap();
     println!("RUNTIME_PASS cap, disabled removal, pre-native error, and freed-slot admission");
     host(move |h| {
         h.forget_windows_extensions(profile);

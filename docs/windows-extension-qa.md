@@ -125,8 +125,10 @@ extension admission budget is a QA limit, not a WebView2 limit.
 
 ## Limits
 
-Eight enabled extensions process-wide remains
-provisional. Dark Reader's per-site popup controls are not qualified. On-click
+Omni admits up to 64 running extensions across all Windows profiles and reserves
+one additional native view for a popup or removal. Each running extension keeps
+a hidden WebView2 page. The measurements above cover only the listed counts.
+Dark Reader's per-site popup controls are not qualified. On-click
 access, runtime permission UI, native messaging/desktop companions and MV2 are
 unavailable or unqualified. Work remains separate. Fixture passes do not
 establish compatibility with every store extension.
