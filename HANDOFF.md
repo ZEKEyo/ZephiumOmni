@@ -7,25 +7,34 @@ not affiliated with the Zephium project.
 
 ## Status (2026-12-21)
 
-- On `feat/puzzle-pins`, not pushed: the puzzle menu (`ExtensionsMenu.svelte`)
-  now pins with a thumbtack on each row (`aria-pressed`, list stays open).
-  It lists pinned extensions first in toolbar order, then the rest, with the
-  "Sort A to Z" switch in its header. Gears show for every extension with
-  options. The separate "Pin to toolbar" checklist (`ToolbarPins.svelte`) is
-  gone. Verified on Windows Chromium: 9 toolbar/pin component tests,
-  typecheck, ESLint, Stylelint, knip, build within budgets, emitted styles.
-  The user confirmed everything else in build 18 works. Backup is not
+- Pushed to `omni` after build 18, with the user's go-ahead:
+  - `feat/puzzle-pins`: the puzzle menu (`ExtensionsMenu.svelte`) pins with
+    a thumbtack on each row (`aria-pressed`, list stays open). It lists
+    pinned extensions first in toolbar order, then the rest, with the
+    "Sort A to Z" switch in its header. Gears show for every extension with
+    options. The "Pin to toolbar" checklist (`ToolbarPins.svelte`) is gone.
+    Verified on Windows Chromium: 9 toolbar/pin component tests, typecheck,
+    ESLint, Stylelint, knip, build within budgets, emitted styles.
+  - `feat/browser-page-popups`: extension popups open on the new tab page
+    and the browser's own pages (Settings, Extensions), as in Chrome. Those
+    tabs have no WebView2 view, so `extension_actions_snapshot` in
+    `crates/zephium-engine/src/host/webext_windows.rs` now binds them with
+    no native window (`Action.binding` is `(ItemId, Option<i64>)`) and the
+    hidden host page reads the default action state
+    (`__zephiumRefreshDefault` in `action-host.js`). The popup opens with a
+    `pageless` binding: `popup-target.js` answers active-tab queries with
+    no tabs. Click-to-run actions report disabled there, so the frame still
+    opens their settings. A pageless popup closes when its tab gains a page
+    or stops being active; its web links open as ordinary new tabs
+    (`NewWindowRequested`). No shell or IPC change.
+  - Verified: the Windows helper script tests (31, 6 new) now run in the
+    fork workflow's interface job; dispatch run 50806799004 compiled the
+    Rust and passed all four jobs with no bindings drift. Not run: a live
+    popup on the new tab page, macOS (unchanged), the native qualification
+    probe. Extensions that need the current page show their own error or
+    nothing on these pages.
+- The user confirmed everything else in build 18 works. Backup is not
   tested yet.
-- Next, user request: open extension popups on the new tab and browser
-  pages, as Chrome does, instead of the options page. Cause: the Windows
-  host binds a popup to the active WebView2 tab
-  (`present_windows_extension_popup` in
-  `crates/zephium-engine/src/host/webext_windows.rs` needs `action.binding`
-  and `native_tab`), and browser pages have no native view, so the shell
-  gets no action snapshot. The fix needs a tabless popup path: open the
-  manifest's `default_popup` under the window, with no tab binding, through
-  a new shell admission and IPC command. It is native work that only CI can
-  compile here.
 - Build 15 (`1.0.5-omni.15`, `5d66b84e9`, run 50768124893) was live on
   `omni-latest`. All five jobs passed. Verified `latest.json` version and
   the signature's `windows-x86_64-nsis` target. It ships:
