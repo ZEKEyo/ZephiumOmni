@@ -5,7 +5,50 @@ that adds a Chrome/Firefox-style layout: tabs in a row above the page, with
 back, forward, reload and the address field in a toolbar under them. It is
 not affiliated with the Zephium project.
 
-## Status (2026-12-20)
+## Status (2026-12-21)
+
+- Build 15 (`1.0.5-omni.15`, `5d66b84e9`, run 50768124893) is live on
+  `omni-latest`. All five jobs passed. Verified `latest.json` version and
+  the signature's `windows-x86_64-nsis` target. It ships:
+  - Other bookmarks opens its own dropdown (`OtherBookmarks.svelte`). The
+    grey "Remove from Zephium" bar is gone.
+  - Puzzle menu → Pin to toolbar opens a checklist (`ToolbarPins.svelte`,
+    lazy-loaded) that stays open while pinning. Pinned extensions come first
+    in toolbar order, then the rest in install order. Optional A to Z via
+    `ui.extension-pin-sort`, on the list, Tabs and Omni pages.
+  - Drag or Alt+Arrow reorders toolbar pins. Saved in `ui.extension-order`.
+  - Windows extension cap raised from 8 to 64 across profiles
+    (`WINDOWS_RUNNING_EXTENSIONS`), with one extra native view for a popup or
+    removal. Release CI compiled it and ran the preference tests. It does not
+    run the shell admission tests or the native probe. 64 live extensions
+    have not been measured.
+  - Verified on Windows before the push: 80 targeted Chromium component
+    tests, all 1,778 unit tests (`TZ=UTC`, `--maxWorkers=4`), typecheck,
+    ESLint, Stylelint, Prettier, build within the bundle budget, and emitted
+    styles. No live app or macOS checks.
+  - Awaiting the user's test of Other bookmarks, the pin list and the limit.
+- Build 14 (`831f32128`, run 50757459113) fixed build 13's updater
+  signature, which lacked the Windows target. Release CI now rejects a
+  signature without that target.
+- Build 13 (`1.0.5-omni.13`, `e94a15e0f`) passed all five jobs in run
+  50744217566.
+- Other bookmarks opens a sole imported root directly. Menus paginate and
+  folder reads retry on capacity errors. The user's exact failure has not
+  been reproduced. Wait for their bar and panel test before declaring it fixed.
+- Chrome import shows enabled, disabled and unknown states. Only enabled
+  candidates start selected. Get, middle-click and bulk open use background
+  tabs from Settings. The in-page store button remains, the duplicate Add
+  bar is gone. Extensions → Installed → Check for updates checks this
+  profile's store extensions, including disabled ones, and preserves review.
+- User confirmed bookmark icons and the download prompt work. Still awaiting
+  live update and extension checks. RawShuffle v1.7.6 was released separately
+  on GitHub. Store approval and playback behavior remain unconfirmed.
+- Windows Chromium passed 75 targeted component tests. All 1,778 unit tests
+  passed with `TZ=UTC pnpm --dir frame run test --maxWorkers=4` after an About
+  test timed out at default concurrency. Build and emitted styles passed.
+  No live app or macOS checks.
+
+## Earlier status (2026-12-20)
 
 - Builds publish to `omni-latest` on every push. Run 50559037282 (bar
   import, window-button corner, pinning, tab row on browser pages, intro
