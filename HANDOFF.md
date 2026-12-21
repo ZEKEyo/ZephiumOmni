@@ -26,7 +26,49 @@ not affiliated with the Zephium project.
     tests, all 1,778 unit tests (`TZ=UTC`, `--maxWorkers=4`), typecheck,
     ESLint, Stylelint, Prettier, build within the bundle budget, and emitted
     styles. No live app or macOS checks.
-  - Awaiting the user's test of Other bookmarks, the pin list and the limit.
+  - User confirmed Other bookmarks works.
+- Build 16 (pushed from `feat/backup-restore`, which holds
+  `fix/toolbar-dropdowns`) adds Backup & Restore:
+  - Settings → General and Omni → "Back up and restore". "Back up…" writes
+    one `.zephium-backup` file with bookmarks (as a tree), history, the
+    settings a person owns and the installed extensions list. It can be
+    locked with a password (AES-256-GCM, PBKDF2-HMAC-SHA256 600k rounds,
+    `desktop/src/data_backup.rs`).
+  - "Restore…" opens the file, asks for its password, then lets the person
+    pick parts. Bookmarks and history go through the import path, which
+    skips what the profile already has. Settings go through `apply_setting`,
+    the same checks as a settings row. Extensions come back as Chrome Web
+    Store links to install again.
+  - Not carried: passwords, extension pins/order, each extension's own
+    settings, first-run state, seen notices, Work screenshots
+    (`zephium_core::backup::NOT_CARRIED`). Private profiles refuse a backup.
+  - Format and bounds are in `crates/zephium-core/src/backup.rs`. The dialogs
+    are a lazy chunk (`BackupDialogs.svelte`) to keep the General page in
+    budget.
+  - Rust was compiled and tested only by fork CI (dispatch run 50792367441
+    on the branch): core `backup` 5/5, shell `export` 7/7, desktop
+    `data_backup` 7/7. The regenerated bindings match. The fork workflow
+    does not run clippy or rustfmt. No local Rust toolchain.
+  - The frame passed typecheck, lint, knip, build, styles, 1,784 unit
+    tests and 347 component tests on Windows Chromium. No live app or
+    macOS checks.
+  - Next idea the user raised: account sync. Planned first step is an
+    auto-backup into a cloud-synced folder. Not started.
+- Also in build 16, from `fix/toolbar-dropdowns`:
+  - Native toolbar menus (`toolbar_menu_popup`) whose rows carry icons fail
+    on the user's Windows PC: the puzzle menu did not open on web pages and
+    the bar's overflow arrow showed an empty menu. Icon-free ones (puzzle on
+    browser pages, bookmark star) work. Native cause not found; no local
+    Cargo or app to reproduce it.
+  - Every bar folder and the overflow arrow now open `BookmarksDropdown`
+    (renamed from `OtherBookmarks`). The puzzle piece opens a frame panel
+    (`ExtensionsMenu.svelte`, lazy). Rows that cannot run on the page, and
+    such toolbar pins, open the extension's options (or the Extensions page).
+  - `action-host.js` drops Chromium's `<<declarativeNetRequestActionCount>>`
+    badge placeholder, which uBlock Origin Lite's blocked-count option
+    produced. Windows cannot read the real count.
+  - Verified on Windows: 84 Chromium component tests, 1,778 unit tests, the
+    action host Node tests, typecheck, lint, build and styles. No live app.
 - Build 14 (`831f32128`, run 50757459113) fixed build 13's updater
   signature, which lacked the Windows target. Release CI now rejects a
   signature without that target.
@@ -154,6 +196,9 @@ not affiliated with the Zephium project.
   publishes it with its `.sig` and `latest.json` as the `omni-latest`
   release. Upstream workflows are disabled in the fork. Losing the updater
   key means installed builds can't update until reinstalled by hand.
+  To check Rust from a feature branch without publishing, run
+  `gh workflow run omni.yml -R ZEKEyo/ZephiumOmni --ref <branch>`. The
+  publish job runs only for `omni`.
 - English setting labels mention the address bar.
 - Settings → Tabs: Page edges (`ui.page-edges`, native drops the window
   padding and squares page corners), Bookmarks bar (`ui.bookmarks-bar`,
@@ -184,6 +229,11 @@ not affiliated with the Zephium project.
   `ToolbarMenuEntry` rows (`checked`, `submenu`). Pinned extensions keep a
   dimmed toolbar button on pages where they cannot run, and a toolbar popup
   never brings the hidden sidebar out (no `holdWhilePopupOpen`).
+- Backup & Restore: `zephium_core::backup` (file format),
+  `ExportKind::Backup` (shell reads), `desktop/src/data_backup.rs` (commands,
+  password lock, restore), `domain/browser-backup` and
+  `features/settings/components/BackupRestore.svelte` (General and Omni
+  pages).
 - Onboarding plays no intro sound.
 - `columnAvoided()` (`session/sidebar-mode.svelte.ts`): tabs above the page
   or `sidebar.mode=off`. Then extension permission prompts hold
