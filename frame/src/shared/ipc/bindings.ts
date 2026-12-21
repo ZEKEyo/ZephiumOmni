@@ -385,6 +385,8 @@ export const commands = {
 } | null, string>(__TAURI_INVOKE("web_extension_choose_file", { folder })),
 	/**  Reviews an extension file dropped on the browser. */
 	webExtensionPrepareFile: (path: string) => typedError<WebExtensionReview, string>(__TAURI_INVOKE("web_extension_prepare_file", { path })),
+	/**  Check store extensions in the profile displayed by the extension manager. */
+	webExtensionCheckUpdates: (profileId: string) => typedError<null, string>(__TAURI_INVOKE("web_extension_check_updates", { profileId })),
 	/**
 	 *  Reviews the newest store version of an extension whose update waits for
 	 *  the user's approval.

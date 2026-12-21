@@ -5,10 +5,19 @@ import "$styles/global.css";
 import type { WebExtensionView } from "$shared/ipc/bindings";
 import WebExtensionManager from "../components/WebExtensionManager.svelte";
 
-const native = vi.hoisted(() => ({ list: vi.fn(), retry: vi.fn(), close: vi.fn() }));
+const native = vi.hoisted(() => ({
+  list: vi.fn(),
+  check: vi.fn(),
+  retry: vi.fn(),
+  close: vi.fn(),
+}));
 vi.mock("$shared/ipc/bindings", async () => {
   const { mockBindings } = await import("$shared/testing/bindings");
-  return mockBindings({ webExtensionList: native.list, webExtensionRetry: native.retry });
+  return mockBindings({
+    webExtensionList: native.list,
+    webExtensionCheckUpdates: native.check,
+    webExtensionRetry: native.retry,
+  });
 });
 vi.mock("$domain/surface", () => ({ surface: { close: native.close } }));
 vi.mock("../lib/catalog", () => ({ catalog: [], storeListing: () => "" }));
@@ -53,4 +62,48 @@ test("startup preparation failure becomes visible and retry retains the displaye
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   expect(native.retry).toHaveBeenCalledExactlyOnceWith("profile-a", "install-a");
   await expect.element(page.getByText("Version 1.0")).toBeVisible();
+});
+
+test("checks disabled store extensions in the displayed profile and refreshes held updates", async () => {
+  const off = { ...extension, enabled: false, state: "disabled" };
+  native.list.mockResolvedValue({ status: "ok", data: [off] });
+  let finish!: () => void;
+  native.check.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ status: "ok", data: null });
+      }),
+  );
+  const screen = await render(WebExtensionManager);
+  await screen.getByRole("button", { name: "Check for updates" }).click();
+  expect(native.check).toHaveBeenCalledExactlyOnceWith("profile-a");
+  await expect
+    .element(screen.getByRole("button", { name: /Checking for updates/u }))
+    .toBeDisabled();
+  native.list.mockResolvedValue({ status: "ok", data: [{ ...off, held_update: "2.0" }] });
+  finish();
+  await expect.element(screen.getByText("Extension update check complete.")).toBeVisible();
+  await expect.element(screen.getByRole("button", { name: "Review" })).toBeVisible();
+});
+
+test("reports an incomplete check and offers another try", async () => {
+  native.list.mockResolvedValue({ status: "ok", data: [{ ...extension, state: "running" }] });
+  native.check.mockResolvedValueOnce({ status: "error", error: "unavailable" });
+  const screen = await render(WebExtensionManager);
+  const button = screen.getByRole("button", { name: "Check for updates" });
+  await button.click();
+  await expect.element(screen.getByRole("alert")).toHaveTextContent(/could not be checked/u);
+  await expect.element(button).toBeEnabled();
+});
+
+test("explains why file-only installations have no store check", async () => {
+  native.list.mockResolvedValue({
+    status: "ok",
+    data: [{ ...extension, state: "running", sideloaded: true }],
+  });
+  const screen = await render(WebExtensionManager);
+  await expect.element(screen.getByText(/updated manually/u)).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Check for updates" }))
+    .not.toBeInTheDocument();
 });

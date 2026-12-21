@@ -61,8 +61,7 @@ export function showStoreButton(
   void commands.webExtensionStoreButton(tabId, extensionId, state, label(state));
 }
 
-/** A click on the in-page button starts the same review as the address
- * field's, or asks to confirm removal in the browser's own controls. */
+/** The store button starts review or asks for removal confirmation. */
 export function listenForStoreClicks(): Promise<() => void> {
   return events.webExtensionStoreClicked.listen(({ payload }) => {
     if (named(payload.extension_id) === null) {
@@ -122,6 +121,13 @@ export async function refresh(): Promise<void> {
 
 type Reviewed =
   { status: "ok"; data: WebExtensionReview | null } | { status: "error"; error: string };
+
+// A failed batch can still have updated some extensions or held them for review.
+export async function checkUpdates(profile: string): Promise<boolean> {
+  const result = await commands.webExtensionCheckUpdates(profile).catch(() => null);
+  await refresh();
+  return result?.status === "ok";
+}
 
 // Every way of installing ends in the same review; one runs at a time.
 async function reviewing(request: () => Promise<Reviewed>): Promise<void> {

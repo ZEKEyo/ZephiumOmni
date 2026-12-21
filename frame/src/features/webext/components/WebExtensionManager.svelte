@@ -5,6 +5,7 @@
   import { webext } from "$domain/webext";
   import { commands } from "$shared/ipc/bindings";
   import { IS_WINDOWS } from "$shared/platform";
+  import Button from "$shared/ui/Button";
   import EmptyState from "$shared/ui/EmptyState";
   import Icon from "$shared/ui/Icon";
   import IconButton from "$shared/ui/IconButton";
@@ -17,6 +18,19 @@
   let extensions = $derived(webext.list());
   let failure = $derived(webext.error());
   let installedIds = $derived(new Set(extensions.map((extension) => extension.id)));
+
+  let profile = $derived(extensions[0]?.profile_id);
+  let check = $state<{ profile: string; state: "pending" | "complete" | "failed" } | null>(null);
+  let status = $derived(check?.profile === profile ? check?.state : undefined);
+
+  async function checkUpdates() {
+    const owner = profile;
+    if (!owner || status === "pending") return;
+    check = { profile: owner, state: "pending" };
+    const success = await webext.checkUpdates(owner).catch(() => false);
+    if (check?.profile === owner)
+      check = { profile: owner, state: success ? "complete" : "failed" };
+  }
 
   onMount(() => void webext.refresh());
 
@@ -63,9 +77,24 @@
         </EmptyState>
       </div>
     {:else}
-      <h2 class="heading">
-        {m.webext_installed()} <span class="count">{extensions.length}</span>
-      </h2>
+      <div class="installed-heading">
+        <h2 class="heading">
+          {m.webext_installed()} <span class="count">{extensions.length}</span>
+        </h2>
+        {#if extensions.some((extension) => !extension.sideloaded)}
+          <Button size="compact" pending={status === "pending"} onclick={() => void checkUpdates()}>
+            {status === "pending" ? m.webext_checking_updates() : m.webext_check_updates()}
+          </Button>
+        {/if}
+      </div>
+      {#if status === "complete"}
+        <p class="update-note" role="status">{m.webext_checked()}</p>
+      {:else if status === "failed"}
+        <p class="failure" role="alert">{m.webext_check_failed()}</p>
+      {/if}
+      {#if extensions.some((extension) => extension.sideloaded)}
+        <p class="update-note">{m.webext_local_updates()}</p>
+      {/if}
       <ul class="group">
         {#each extensions as extension (extension.id)}
           <ExtensionRow {extension} />
@@ -149,9 +178,23 @@
     color: var(--color-muted);
   }
 
-  .heading:first-child,
-  .failure + .heading {
-    margin-block-start: 4px;
+  .installed-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-block: 4px 8px;
+  }
+
+  .installed-heading .heading {
+    margin: 0;
+  }
+
+  .update-note {
+    margin: 0 10px 10px;
+    font-size: var(--text-label);
+    color: var(--color-muted);
   }
 
   .count {
