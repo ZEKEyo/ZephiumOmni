@@ -720,7 +720,16 @@ export const commands = {
 	 *  Puts the chosen parts of the held backup into the focused profile and
 	 *  lets go of it. None when no opened backup is held.
 	 */
-	backupRestore: (parts: BackupPartsView) => __TAURI_INVOKE<BackupRestoreView | null>("backup_restore", { parts }),
+	backupRestore: (parts: BackupPartsView) => __TAURI_INVOKE<{
+	/**  Links added; ones the profile already had are skipped. */
+	bookmarks: number | null,
+	/**  Visits added; ones already kept are skipped. */
+	history: number | null,
+	/**  Settings handed over to apply. */
+	settings: number | null,
+	/**  Some of what was asked for could not be put back. */
+	incomplete: boolean,
+} | null>("backup_restore", { parts }),
 	/**  Lets go of the held backup. */
 	backupClose: () => __TAURI_INVOKE<boolean>("backup_close"),
 	historyMenuPopup: (id: string, forward: boolean, x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("history_menu_popup", { id, forward, x, y }),
