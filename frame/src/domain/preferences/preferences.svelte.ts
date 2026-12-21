@@ -75,6 +75,8 @@ const defaults = {
   "ui.page-edges": "framed",
   "ui.window-controls": "hover",
   "ui.bookmarks-bar": "false",
+  "ui.extension-order": "",
+  "ui.extension-pin-sort": "false",
 } as const;
 export type PreferenceKey = keyof typeof defaults;
 // WebKitGTK admits 32 requests per context; lazy modules must not lose that race.

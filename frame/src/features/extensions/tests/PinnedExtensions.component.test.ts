@@ -1,5 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+import { userEvent } from "vitest/browser";
+import { preferences } from "$domain/preferences";
 import { MIN_EXPANDED_WIDTH } from "$session/sidebar-mode.svelte";
 import "$styles/global.css";
 import PinnedExtensions from "../components/PinnedExtensions.svelte";
@@ -9,8 +11,21 @@ import { openButtonMenu } from "../lib/button-menu";
 const native = vi.hoisted(() => ({
   actions: [] as unknown[],
   pinned: [] as string[],
+  order: "",
+  save: vi.fn(async (_key: string, value: string) => {
+    native.order = value;
+    return { accepted: true, operation_id: null };
+  }),
   invoke: vi.fn(async (..._args: unknown[]) => {}),
 }));
+vi.mock("$shared/ipc/bindings", async () => {
+  const { mockBindings } = await import("$shared/testing/bindings");
+  return mockBindings({
+    settingGet: async (key: string) => (key === "ui.extension-order" ? native.order : null),
+    settingSet: native.save,
+    searchShortcutDefaults: async () => [],
+  });
+});
 vi.mock("../lib/button-anchor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/button-anchor")>();
   return { pinnedButtonAnchor: vi.fn(actual.pinnedButtonAnchor) };
@@ -18,6 +33,13 @@ vi.mock("../lib/button-anchor", async (importOriginal) => {
 vi.mock("../lib/button-menu", () => ({ openButtonMenu: vi.fn() }));
 vi.mock("$domain/webext", () => ({
   webext: {
+    list: () =>
+      native.pinned.map((install_id) => ({
+        install_id,
+        name: "Extension " + install_id,
+        pinned: true,
+        enabled: true,
+      })),
     byInstall: (install: string) => ({
       name: `Extension ${install}`,
       pinned: native.pinned.includes(install),
@@ -47,7 +69,45 @@ const action = (id: string) => ({
   icon_rgba_base64: null,
 });
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  preferences.dispose();
+  vi.clearAllMocks();
+});
+
+test("the toolbar reorders active and resting pins without invoking them and restores the order", async () => {
+  const [a, b, c, other] = ["1", "2", "3", "4"].map((id) => id.padStart(26, "0")) as [
+    string,
+    string,
+    string,
+    string,
+  ];
+  native.order = other;
+  native.actions = [action(a), action(c)];
+  native.pinned = [a, b, c];
+  await preferences.init();
+  const screen = await render(PinnedExtensions, { toolbar: true });
+  const ids = () =>
+    [...screen.container.querySelectorAll<HTMLElement>("[data-pinned-extension]")].map(
+      (el) => el.dataset.pinnedExtension,
+    );
+  const pin = (id: string) => screen.getByRole("button", { name: new RegExp(id) });
+  expect(ids()).toEqual([a, b, c]);
+  await userEvent.dragAndDrop(pin(a), pin(c));
+  await expect.poll(ids).toEqual([b, c, a]);
+  expect(native.save).toHaveBeenCalledWith("ui.extension-order", [b, c, a, other].join(","));
+  await userEvent.dragAndDrop(pin(b), pin(c));
+  await expect.poll(ids).toEqual([c, b, a]);
+  expect(native.invoke).not.toHaveBeenCalled();
+  preferences.dispose();
+  await preferences.init();
+  await expect.poll(ids).toEqual([c, b, a]);
+  native.save.mockResolvedValueOnce({ accepted: false, operation_id: null });
+  await userEvent.dragAndDrop(pin(a), pin(c));
+  await expect.poll(preferences.saveFailed).toBe(true);
+  expect(ids()).toEqual([c, b, a]);
+  await pin(a).click();
+  expect(native.invoke).toHaveBeenCalledOnce();
+});
 
 test("three pins fit beside New tab at the minimum expanded sidebar width", async () => {
   native.actions = ["a", "b", "c"].map(action);

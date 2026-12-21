@@ -31,6 +31,7 @@
 <SettingsGroup title={m.omni_group_layout()}>
   <PreferenceSelect id="tabs.layout" preference="ui.tab-layout" />
   <PreferenceSwitch id="tabs.bookmarks-bar" preference="ui.bookmarks-bar" />
+  <PreferenceSwitch id="tabs.extension-pin-sort" preference="ui.extension-pin-sort" />
   <PreferenceSelect id="tabs.page-edges" preference="ui.page-edges" />
   {#if IS_WINDOWS}<PreferenceSelect
       id="tabs.window-controls"

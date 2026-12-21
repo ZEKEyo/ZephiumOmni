@@ -74,6 +74,8 @@ pub const KEYS: &[&str] = &[
     "ui.page-edges",
     "ui.window-controls",
     "ui.bookmarks-bar",
+    "ui.extension-order",
+    "ui.extension-pin-sort",
 ];
 
 /// SmartScreen ships on. Only an explicit persisted false disables the
@@ -216,6 +218,16 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         "ui.page-edges" => matches!(value, "framed" | "edge"),
         // Zephium Omni: the window's own buttons wait for the pointer, or stay.
         "ui.window-controls" => matches!(value, "hover" | "always"),
+        // A bounded list of installation identities, never extension URLs or names.
+        "ui.extension-order" => {
+            let mut seen = std::collections::HashSet::new();
+            value.is_empty()
+                || (value.len() < 1024 * 27
+                    && value.split(',').all(|raw| {
+                        crate::ids::ExtensionInstallId::parse(raw)
+                            .is_some_and(|id| id.to_string() == raw && seen.insert(id))
+                    }))
+        }
         "sidebar.width" => value
             .parse::<u16>()
             .is_ok_and(|width| (180..=460).contains(&width) && value == width.to_string()),
@@ -354,6 +366,7 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
         | "updates.auto-check"
         | "privacy.smartscreen"
         | "ui.bookmarks-bar"
+        | "ui.extension-pin-sort"
         | "focus.breaks" => {
             matches!(value, "true" | "false")
         }
@@ -364,6 +377,19 @@ pub fn value_allowed(key: &str, value: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn extension_order_is_bounded_and_unique() {
+        let key = "ui.extension-order";
+        let a = crate::ids::ExtensionInstallId::from(1);
+        let b = crate::ids::ExtensionInstallId::from(2);
+        assert!(KEYS.contains(&key));
+        assert!(value_allowed(key, ""));
+        assert!(value_allowed(key, &format!("{b},{a}")));
+        assert!(!value_allowed(key, &format!("{a},{a}")));
+        assert!(!value_allowed(key, &format!("{a},invalid")));
+        assert!(!value_allowed(key, &"0".repeat(1024 * 27)));
+    }
+
     #[test]
     fn newtab_customization_accepts_only_local_images_and_closed_choices() {
         for key in [
@@ -534,7 +560,12 @@ mod tests {
         assert!(value_allowed("ui.window-controls", "hover"));
         assert!(value_allowed("ui.bookmarks-bar", "true"));
         assert!(value_allowed("onboarding", "done"));
-        for key in ["ai.enabled", "work.enabled", "work.screenshots"] {
+        for key in [
+            "ai.enabled",
+            "work.enabled",
+            "work.screenshots",
+            "ui.extension-pin-sort",
+        ] {
             assert!(KEYS.contains(&key));
             assert!(value_allowed(key, "true"));
             assert!(value_allowed(key, "false"));

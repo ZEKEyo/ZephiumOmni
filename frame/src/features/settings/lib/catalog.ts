@@ -314,6 +314,12 @@ export const fields = {
     description: m.pref_bookmarks_bar_help,
     initial: false,
   },
+  "tabs.extension-pin-sort": {
+    section: "tabs",
+    label: m.pref_extension_pin_sort,
+    description: m.pref_extension_pin_sort_help,
+    initial: false,
+  },
   "tabs.window-controls": {
     section: "tabs",
     label: m.pref_window_controls,

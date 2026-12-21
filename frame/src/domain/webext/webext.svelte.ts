@@ -185,15 +185,20 @@ export async function setEnabled(id: string, enabled: boolean): Promise<void> {
   await refresh();
 }
 
-export async function setPinned(id: string, pinned: boolean): Promise<void> {
-  installed = installed.map((extension) =>
-    extension.id === id ? { ...extension, pinned } : extension,
-  );
+export async function setPinned(id: string, pinned: boolean): Promise<boolean> {
+  const target = named(id);
+  if (!target) return false;
   const result = await commands.webExtensionSetPinned(id, pinned);
+  if (named(id)?.install_id !== target.install_id) return false;
   if (result.status !== "ok") {
     failure = result.error;
     await refresh();
+    return false;
   }
+  installed = installed.map((extension) =>
+    extension.install_id === target.install_id ? { ...extension, pinned } : extension,
+  );
+  return true;
 }
 
 export async function setAccess(id: string, mode: string, sites: string[] = []): Promise<void> {
