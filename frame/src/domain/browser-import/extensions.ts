@@ -34,8 +34,7 @@ export async function listExtensions(source: string, profile: string) {
     id: extension.id,
     name: extension.name,
     chromeStore: extension.chrome_store,
-    enabled:
-      "enabled" in extension && typeof extension.enabled === "boolean" ? extension.enabled : null,
+    enabled: extension.enabled,
   }));
 }
 

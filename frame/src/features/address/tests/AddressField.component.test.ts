@@ -4,6 +4,7 @@ import { render } from "vitest-browser-svelte";
 import { tick } from "svelte";
 import { emitNativeEvent } from "$shared/testing/native-events";
 import { revision, tabFixture } from "$shared/testing/fixtures";
+import { webext } from "$domain/webext";
 import { tabs } from "$domain/tabs";
 import { preferences } from "$domain/preferences";
 import { uiCommands } from "$domain/ui-commands";
@@ -48,6 +49,7 @@ vi.mock("$shared/ipc/bindings", async () => {
         suggestions: null,
       },
     ],
+    webExtensionList: async () => ({ status: "ok" as const, data: [] }),
     tabsBootstrap: async () => {},
     runCommand: native.run,
     launcherEdit: native.edit,
@@ -96,6 +98,16 @@ async function field(
   const input = screen.container.querySelector<HTMLInputElement>("[data-zephium-address]")!;
   return { screen, input };
 }
+
+test("a Web Store listing leaves installation to the in-page button", async () => {
+  await webext.refresh();
+  const { screen } = await field(
+    {},
+    { url: "https://chromewebstore.google.com/detail/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+  );
+  expect(webext.isAvailable()).toBe(true);
+  expect(screen.container.querySelector("[data-extension-store-install]")).toBeNull();
+});
 
 test("a click on a page's address edits it here, and only the shortcut opens the launcher", async () => {
   const { screen, input } = await field();

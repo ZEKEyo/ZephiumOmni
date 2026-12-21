@@ -1738,6 +1738,8 @@ export type ImportExtensionView = {
 	 *  there by name.
 	 */
 	chrome_store: boolean,
+	/**  Enabled in the source profile, when known. */
+	enabled: boolean | null,
 };
 
 /**  The running import, whole, each time it moves. */

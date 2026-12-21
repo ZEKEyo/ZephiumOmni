@@ -34,7 +34,6 @@ let removalRequested = $state<string | null>(null);
 export const isAvailable = () => available === true;
 export const list = () => installed;
 export const review = () => pendingReview;
-export const isPreparing = () => preparing;
 export const isConfirming = () => confirming;
 export const isInstalling = () => preparing || confirming || settling !== null;
 export const error = () => failure;
