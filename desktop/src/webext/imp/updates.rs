@@ -26,7 +26,7 @@ pub(in crate::webext) fn start_updates(root: &Path, shell: &Handle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_UPDATE_CHECK).await;
         loop {
-            if let Err(error) = check_updates(&extensions, &shell).await {
+            if let Err(error) = check_updates(&extensions, &shell, None).await {
                 eprintln!("extensions: update check failed: {error}");
             }
             tokio::time::sleep(UPDATE_CHECK_INTERVAL).await;
@@ -34,10 +34,25 @@ pub(in crate::webext) fn start_updates(root: &Path, shell: &Handle) {
     });
 }
 
-async fn check_updates(extensions: &WebExtensions, shell: &Handle) -> Result<(), String> {
+// Scheduled checks and manual checks share the same packages and registries.
+pub(in crate::webext) async fn check_updates(
+    extensions: &WebExtensions,
+    shell: &Handle,
+    only: Option<ProfileId>,
+) -> Result<(), String> {
+    static CHECK: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let _permit = CHECK
+        .try_acquire()
+        .map_err(|_| "An extension update check is already running.")?;
+    if let Some(profile) = only {
+        if super::target(shell, None).await?.profile != profile {
+            return Err("The extension profile changed. Open Extensions again.".into());
+        }
+    }
+    let profiles = only.map_or_else(|| extensions.profiles(), |profile| vec![profile]);
     let mut installed: std::collections::BTreeMap<String, String> = Default::default();
-    for profile in extensions.profiles() {
-        for entry in extensions.registry(profile).extensions {
+    for profile in &profiles {
+        for entry in extensions.registry(*profile).extensions {
             if !entry.sideloaded {
                 installed.entry(entry.id).or_insert(entry.version);
             }
@@ -69,29 +84,44 @@ async fn check_updates(extensions: &WebExtensions, shell: &Handle) -> Result<(),
         "The update check was interrupted.",
     )
     .await?;
+    let mut failed = false;
     for info in store::parse_update_response(&String::from_utf8_lossy(&body)) {
-        let newer = info.status == "ok"
-            && info.version.as_deref().is_some_and(|version| {
-                installed
-                    .get(info.id.as_str())
-                    .is_some_and(|current| store::compare_versions(version, current).is_gt())
-            });
-        if newer {
-            if let Err(error) = update(extensions, shell, &info).await {
-                eprintln!("extensions: could not update {}: {error}", info.id);
+        let Some(current) = installed.remove(info.id.as_str()) else {
+            continue;
+        };
+        match update_available(&info, &current) {
+            Some(true) => {
+                if let Err(error) = update(extensions, shell, &info, &profiles).await {
+                    eprintln!("extensions: could not update {}: {error}", info.id);
+                    failed = true;
+                }
             }
+            Some(false) => {}
+            None => failed = true,
         }
+    }
+    if failed || !installed.is_empty() {
+        return Err("Some extensions could not be checked or updated. Try again later.".into());
     }
     Ok(())
 }
 
-/// Downloads and verifies one update, then applies it everywhere the
-/// extension is installed, unless it asks for access the user never
+fn update_available(info: &store::UpdateInfo, current: &str) -> Option<bool> {
+    match info.status.as_str() {
+        "noupdate" => Some(false),
+        "ok" => Some(store::compare_versions(info.version.as_deref()?, current).is_gt()),
+        _ => None,
+    }
+}
+
+/// Downloads and verifies one update, then applies it in the selected
+/// profiles, unless it asks for access the user never
 /// granted: then it waits for approval, as in Chrome.
 async fn update(
     extensions: &WebExtensions,
     shell: &Handle,
     info: &store::UpdateInfo,
+    profiles: &[ProfileId],
 ) -> Result<(), String> {
     let bytes = download(&info.id).await?;
     if let Some(hash) = &info.hash_sha256 {
@@ -99,9 +129,9 @@ async fn update(
             return Err("the package doesn't match the published hash".into());
         }
     }
-    let holders: Vec<(ProfileId, Entry)> = extensions
-        .profiles()
-        .into_iter()
+    let holders: Vec<(ProfileId, Entry)> = profiles
+        .iter()
+        .copied()
         .filter_map(|profile| {
             let entry = extensions
                 .registry(profile)
@@ -290,6 +320,23 @@ fn permission_baseline(root: &Path, profile: ProfileId, old: &Entry) -> Option<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn manual_update_check_distinguishes_store_errors_from_current_versions() {
+        let mut info = store::parse_update_response(
+            r#"<app appid="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"><updatecheck status="noupdate"/></app>"#,
+        )
+        .pop()
+        .unwrap();
+        assert_eq!(update_available(&info, "1.0"), Some(false));
+        info.status = "error-unknownApplication".into();
+        assert_eq!(update_available(&info, "1.0"), None);
+        info.status = "ok".into();
+        assert_eq!(update_available(&info, "1.0"), None);
+        info.version = Some("1.1".into());
+        assert_eq!(update_available(&info, "1.0"), Some(true));
+        assert_eq!(update_available(&info, "1.1"), Some(false));
+    }
 
     #[test]
     fn deleted_update_holder_does_not_abort_other_profiles() {

@@ -735,6 +735,34 @@ pub(crate) async fn web_extension_prepare_file(
     }
 }
 
+/// Check store extensions in the profile displayed by the extension manager.
+#[tauri::command]
+#[specta::specta]
+pub(crate) async fn web_extension_check_updates(
+    caller: WebviewWindow,
+    shell: State<'_, Handle>,
+    extensions: State<'_, WebExtensions>,
+    profile_id: String,
+) -> Result<(), String> {
+    if !authorize(&caller, CallerPolicy::Main, "web_extension_check_updates")
+        || shutdown_started(caller.app_handle())
+    {
+        return Err(UNAVAILABLE.into());
+    }
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        let profile = ProfileId::parse(&profile_id)
+            .filter(|id| id.to_string() == profile_id)
+            .ok_or("Invalid profile.")?;
+        imp::check_updates(&extensions, &shell, Some(profile)).await
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (shell, extensions, profile_id);
+        Err(UNAVAILABLE.into())
+    }
+}
+
 /// Reviews the newest store version of an extension whose update waits for
 /// the user's approval.
 #[tauri::command]
