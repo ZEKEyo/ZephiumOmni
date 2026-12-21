@@ -184,3 +184,86 @@ fn a_history_read_failure_refuses_export_instead_of_claiming_an_empty_backup() {
     drive(&mut shell, &store, &queue);
     assert_eq!(reply.recv().unwrap(), Err(ExportRefusal::Unavailable));
 }
+
+#[test]
+fn a_backup_reads_the_bookmark_tree_and_every_visit_as_json() {
+    let (mut shell, store, queue, _directory) = shell_over_real_store();
+    shell.persist();
+    assert!(store.flush_until(std::time::Instant::now() + std::time::Duration::from_secs(30)));
+    let profile = shell.windows.focused().unwrap().profile;
+    let BookmarkReply::Added(folder) = seeded(|| {
+        store.bookmarks(
+            profile,
+            BookmarkRequest::AddFolder {
+                parent: None,
+                title: "Reading".into(),
+            },
+        )
+    }) else {
+        panic!("folder");
+    };
+    assert!(matches!(
+        seeded(|| store.bookmarks(
+            profile,
+            BookmarkRequest::AddLink {
+                parent: Some(folder),
+                title: "Rust".into(),
+                url: "https://www.rust-lang.org/".into(),
+                if_absent: false,
+            },
+        )),
+        BookmarkReply::Added(_)
+    ));
+    for at in 0..250 {
+        store.record_visit(
+            profile,
+            format!("https://site{at}.example/"),
+            format!("Page {at}"),
+        );
+    }
+    assert!(store.flush_until(std::time::Instant::now() + std::time::Duration::from_secs(30)));
+
+    let reply = exporting(
+        &mut shell,
+        ExportKind::Backup {
+            bookmarks: true,
+            history: true,
+        },
+    );
+    drive(&mut shell, &store, &queue);
+    let stored: zephium_core::backup::Stored =
+        serde_json::from_str(&reply.recv().unwrap().unwrap()).unwrap();
+    let marks = stored.bookmarks.unwrap();
+    let reading = marks
+        .iter()
+        .find(|mark| mark.title == "Reading")
+        .expect("the folder");
+    assert_eq!(reading.url, None);
+    assert_eq!(reading.children.len(), 1);
+    assert_eq!(
+        reading.children[0].url.as_deref(),
+        Some("https://www.rust-lang.org/")
+    );
+    let visits = stored.history.unwrap();
+    assert_eq!(visits.len(), 250, "every visit, beyond one page of 200");
+    assert!(visits
+        .iter()
+        .any(|visit| visit.url == "https://site0.example/" && visit.title == "Page 0"));
+}
+
+#[test]
+fn a_backup_reads_only_the_parts_asked_for() {
+    let (mut shell, store, queue, _directory) = shell_over_real_store();
+    let reply = exporting(
+        &mut shell,
+        ExportKind::Backup {
+            bookmarks: false,
+            history: true,
+        },
+    );
+    drive(&mut shell, &store, &queue);
+    let stored: zephium_core::backup::Stored =
+        serde_json::from_str(&reply.recv().unwrap().unwrap()).unwrap();
+    assert_eq!(stored.bookmarks, None);
+    assert_eq!(stored.history, Some(Vec::new()));
+}

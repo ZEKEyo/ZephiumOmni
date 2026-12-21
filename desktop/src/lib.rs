@@ -73,6 +73,7 @@ mod blocker_service;
 mod browser_credentials;
 mod browser_import;
 mod content_fullscreen;
+mod data_backup;
 mod data_export;
 mod default_browser;
 mod diagnostic_report;
@@ -2239,6 +2240,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             browser_import::import_open_permission,
             browser_import::import_extensions,
             data_export::export_browser_data,
+            data_backup::backup_save,
+            data_backup::backup_open,
+            data_backup::backup_unlock,
+            data_backup::backup_restore,
+            data_backup::backup_close,
             history_menu::history_menu_popup,
             page_source::page_source,
             resource_close_ready,
@@ -5592,6 +5598,18 @@ fn setting_set(
         eprintln!("files-qa: {value}");
         return rejected_operation();
     }
+    apply_setting(&app, &shell, key, value)
+}
+
+/// Hands one setting to the shell after the checks every write gets: a known
+/// key, an allowed value, and the owners some keys answer to. Zephium Omni:
+/// a restored backup puts its settings back through here too.
+pub(crate) fn apply_setting(
+    app: &tauri::AppHandle,
+    shell: &Handle,
+    key: String,
+    value: String,
+) -> zephium_ipc::OperationAdmission {
     if SETTING_KEYS.contains(&key.as_str()) && setting_value_allowed(&key, &value) {
         #[cfg(feature = "work-product")]
         if key == "work.screenshots" {
@@ -5599,7 +5617,7 @@ fn setting_set(
             else {
                 return rejected_operation();
             };
-            return dispatch_operation(&app, &shell, Command::SetWorkScreenshots(change));
+            return dispatch_operation(app, shell, Command::SetWorkScreenshots(change));
         }
         #[cfg(feature = "work-product")]
         if matches!(key.as_str(), "ai.enabled" | "work.enabled") {
@@ -5610,8 +5628,8 @@ fn setting_set(
                 .operations
                 .preference(&key, &value, || {
                     dispatch_operation(
-                        &app,
-                        &shell,
+                        app,
+                        shell,
                         Command::SetAppSetting {
                             key: key.clone(),
                             value: value.clone(),
@@ -5620,7 +5638,7 @@ fn setting_set(
                 })
                 .unwrap_or_else(|_| rejected_operation());
         }
-        return dispatch_operation(&app, &shell, Command::SetAppSetting { key, value });
+        return dispatch_operation(app, shell, Command::SetAppSetting { key, value });
     }
     rejected_operation()
 }
@@ -7797,6 +7815,7 @@ fn finish_browser_setup(
 
     app.manage(keymap::Keymap::load());
     app.manage(browser_import::ImportJobs::default());
+    app.manage(data_backup::BackupFiles::default());
     let keymap = keymap_overrides(&handle);
     // Windows and Linux get the same menu as a popup from the sidebar
     // "more" button instead of a persistent bar.

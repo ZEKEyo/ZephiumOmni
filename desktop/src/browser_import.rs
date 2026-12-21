@@ -300,6 +300,18 @@ pub(crate) struct ImportExtensionView {
     enabled: Option<bool>,
 }
 
+impl ImportExtensionView {
+    /// Zephium Omni: one a backup lists, offered the same way.
+    pub(crate) fn listed(id: String, name: String, chrome_store: bool, enabled: bool) -> Self {
+        Self {
+            id,
+            name,
+            chrome_store,
+            enabled: Some(enabled),
+        }
+    }
+}
+
 /// Zephium Omni: the extensions one profile of a source has, by name. Empty
 /// when the source has none Zephium could install, or cannot be read.
 #[tauri::command]
@@ -575,7 +587,9 @@ fn links(nodes: &[zephium_import::ImportNode]) -> u32 {
         .fold(0u32, u32::saturating_add)
 }
 
-async fn write(
+/// Writes one kind into the destination admitted for the job: added links or
+/// visits and whether storage stopped short, or None when it was refused.
+pub(crate) async fn write(
     app: &tauri::AppHandle,
     destination: zephium_app::ImportDestination,
     work: zephium_app::ImportWork,

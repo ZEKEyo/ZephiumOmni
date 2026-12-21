@@ -47,6 +47,8 @@ pub mod zoom;
 
 /// Allowlisted application appearance preferences.
 pub mod preferences;
+/// Zephium Omni: the backup file that carries a browser to another install.
+pub mod backup;
 /// Colour themes and the window ground native derives from them.
 pub mod theme;
 

@@ -490,6 +490,33 @@ pub(crate) async fn web_extension_list(
     }
 }
 
+/// Zephium Omni: the focused profile's installed extensions, for a backup to
+/// list. None when they cannot be read.
+pub(crate) async fn backup_list(
+    app: &tauri::AppHandle,
+) -> Option<Vec<zephium_core::backup::Extension>> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    return match (app.try_state::<Handle>(), app.try_state::<WebExtensions>()) {
+        (Some(shell), Some(extensions)) => imp::list(&shell, &extensions).await.ok().map(|listed| {
+            listed
+                .into_iter()
+                .map(|view| zephium_core::backup::Extension {
+                    id: view.id,
+                    name: view.name,
+                    enabled: view.enabled,
+                    store: !view.sideloaded,
+                })
+                .collect()
+        }),
+        _ => None,
+    };
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = app;
+        None
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub(crate) async fn web_extension_set_enabled(

@@ -1041,18 +1041,47 @@ fn export_text(
         ExportKind::History => history_export(|before| {
             store.history_page_checked(profile, "", None, before, EXPORT_PAGE)
         }),
+        ExportKind::Backup { bookmarks, history } => {
+            let mut stored = zephium_core::backup::Stored::default();
+            if bookmarks {
+                let BookmarkReply::Nodes(nodes) = store.bookmarks(profile, BookmarkRequest::All)
+                else {
+                    return None;
+                };
+                stored.bookmarks = Some(zephium_core::backup::marks(&nodes));
+            }
+            if history {
+                let mut visits = Vec::new();
+                history_pages(
+                    |before| store.history_page_checked(profile, "", None, before, EXPORT_PAGE),
+                    |page| visits.extend(page.iter().map(zephium_core::backup::Visit::from)),
+                )?;
+                stored.history = Some(visits);
+            }
+            serde_json::to_string(&stored).ok()
+        }
     }
 }
 
-fn history_export(
-    mut page: impl FnMut(
-        Option<i64>,
-    ) -> Result<
-        Vec<zephium_core::ports::store::HistoryVisit>,
-        zephium_core::ports::store::HistoryPageError,
-    >,
-) -> Option<String> {
+type HistoryPage = Result<
+    Vec<zephium_core::ports::store::HistoryVisit>,
+    zephium_core::ports::store::HistoryPageError,
+>;
+
+fn history_export(page: impl FnMut(Option<i64>) -> HistoryPage) -> Option<String> {
     let mut text = String::from(HISTORY_CSV_HEADER);
+    history_pages(page, |visits| {
+        zephium_core::export::push_history_rows(visits, &mut text);
+    })?;
+    Some(text)
+}
+
+/// Every visit, newest first, a page at a time and at most
+/// [`MAX_EXPORT_VISITS`]; None when a page could not be read twice.
+fn history_pages(
+    mut page: impl FnMut(Option<i64>) -> HistoryPage,
+    mut each: impl FnMut(&[zephium_core::ports::store::HistoryVisit]),
+) -> Option<()> {
     let (mut before, mut exported) = (None, 0);
     while exported < MAX_EXPORT_VISITS {
         let visits = match page(before) {
@@ -1062,14 +1091,14 @@ fn history_export(
             ) => page(before).ok()?,
             result => result.ok()?,
         };
-        zephium_core::export::push_history_rows(&visits, &mut text);
+        each(&visits);
         exported += visits.len();
         match visits.last() {
             Some(last) if visits.len() == EXPORT_PAGE as usize => before = Some(last.id),
-            _ => return Some(text),
+            _ => return Some(()),
         }
     }
-    Some(text)
+    Some(())
 }
 
 pub(crate) fn run(store: SharedStore, queue: StoreReadQueue, callback: CallbackHandle) {

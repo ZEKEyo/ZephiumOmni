@@ -704,6 +704,25 @@ export const commands = {
 	 */
 	importExtensions: (source: string, profile: string) => __TAURI_INVOKE<ImportExtensionView[]>("import_extensions", { source, profile }),
 	exportBrowserData: (kind: ExportKindView) => __TAURI_INVOKE<ExportOutcomeView>("export_browser_data", { kind }),
+	/**
+	 *  Backs up the focused profile's chosen parts and asks where to save the
+	 *  file. A password locks it.
+	 */
+	backupSave: (parts: BackupPartsView, password: string | null) => __TAURI_INVOKE<ExportOutcomeView>("backup_save", { parts, password }),
+	/**  Asks for a backup file and reads it, holding it for `backup_restore`. */
+	backupOpen: () => __TAURI_INVOKE<BackupOpenView>("backup_open"),
+	/**
+	 *  Opens the held backup with its password. A wrong one keeps it held for
+	 *  another try.
+	 */
+	backupUnlock: (password: string) => __TAURI_INVOKE<BackupOpenView>("backup_unlock", { password }),
+	/**
+	 *  Puts the chosen parts of the held backup into the focused profile and
+	 *  lets go of it. None when no opened backup is held.
+	 */
+	backupRestore: (parts: BackupPartsView) => __TAURI_INVOKE<BackupRestoreView | null>("backup_restore", { parts }),
+	/**  Lets go of the held backup. */
+	backupClose: () => __TAURI_INVOKE<boolean>("backup_close"),
 	historyMenuPopup: (id: string, forward: boolean, x: number | null, y: number | null) => __TAURI_INVOKE<boolean>("history_menu_popup", { id, forward, x, y }),
 	pageSource: (id: string) => __TAURI_INVOKE<{
 	url: string,
@@ -1045,6 +1064,53 @@ export type AccountV1 = {
 	notice: AccountNoticeV1 | null,
 	/**  Hosted calls whose charge was not confirmed when they ended. */
 	unsettled: AccountRequestV1[],
+};
+
+/**  What a backup holds, for the person to choose from before restoring. */
+export type BackupContentsView = {
+	/**  When it was made: seconds since the epoch, as a decimal string. */
+	created_at: string,
+	/**  Links, when it holds bookmarks. */
+	bookmarks: number | null,
+	/**  Visits, when it holds history. */
+	history: number | null,
+	/**  Settings this build would put back, when it holds settings. */
+	settings: number | null,
+	/**  Extensions to fetch again from the Chrome Web Store, when it lists them. */
+	extensions: ImportExtensionView[] | null,
+};
+
+export type BackupOpenView = { status: "opened"; contents: BackupContentsView } |
+/**  Locked with a password, which `backup_unlock` takes. */
+{ status: "locked" } |
+/**  The password did not open it. */
+{ status: "wrong_password" } |
+/**  The person closed the file dialog. */
+{ status: "cancelled" } |
+/**  Not a Zephium backup, damaged, too large or from a newer Zephium. */
+{ status: "unreadable" };
+
+/**  The parts of a backup the person chose. */
+export type BackupPartsView = {
+	bookmarks: boolean,
+	history: boolean,
+	settings: boolean,
+	extensions: boolean,
+};
+
+/**
+ *  What a restore put back. A part not asked for, or not in the backup, is
+ *  absent.
+ */
+export type BackupRestoreView = {
+	/**  Links added; ones the profile already had are skipped. */
+	bookmarks: number | null,
+	/**  Visits added; ones already kept are skipped. */
+	history: number | null,
+	/**  Settings handed over to apply. */
+	settings: number | null,
+	/**  Some of what was asked for could not be put back. */
+	incomplete: boolean,
 };
 
 /**

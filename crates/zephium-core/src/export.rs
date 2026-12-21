@@ -15,6 +15,9 @@ pub const MAX_EXPORT_VISITS: usize = 250_000;
 pub enum ExportKind {
     Bookmarks,
     History,
+    /// Zephium Omni: the parts of a backup the profile's store holds, as the
+    /// JSON of [`crate::backup::Stored`].
+    Backup { bookmarks: bool, history: bool },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,7 +128,7 @@ pub fn push_history_rows(visits: &[HistoryVisit], out: &mut String) {
 }
 
 /// Seconds since the epoch as `2026-10-25T14:03:07Z`.
-fn utc(seconds: i64) -> String {
+pub(crate) fn utc(seconds: i64) -> String {
     let days = seconds.div_euclid(86_400);
     let rest = seconds.rem_euclid(86_400);
     // Civil date from a day count, after Howard Hinnant's algorithm.
