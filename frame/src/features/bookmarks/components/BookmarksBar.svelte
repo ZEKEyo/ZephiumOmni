@@ -1,4 +1,5 @@
 <script lang="ts">
+  import OtherBookmarks from "./OtherBookmarks.svelte";
   import { listFolder } from "../lib/list-folder";
   import { untrack } from "svelte";
   import { ArrowRight01Icon, Folder01Icon, Globe02Icon } from "@hugeicons/core-free-icons";
@@ -39,6 +40,13 @@
   let row = $state<HTMLElement>();
   let overflowing = $state(false);
   let reads = 0;
+  let dropdown = $state.raw<{ anchor: HTMLElement; roots: BookmarkView[]; owner: string } | null>(
+    null,
+  );
+
+  function showDropdown(anchor: HTMLElement, roots: BookmarkView[]) {
+    if (profile !== null && roots.length) dropdown = { anchor, roots, owner: profile };
+  }
 
   async function list(owner: string, folder: string | null): Promise<BookmarkView[] | null> {
     const response = await listFolder(owner, folder);
@@ -62,6 +70,7 @@
   // the window coming back: each may have changed what the bar shows.
   $effect(() => {
     void profile;
+    dropdown = null;
     items = [];
     loaded = false;
     untrack(() => void refresh());
@@ -114,6 +123,10 @@
     if (item.url === null) {
       const target = event.currentTarget;
       if (!(target instanceof HTMLElement)) return;
+      if (item.title.trim().toLowerCase() === m.bookmarks_other().toLowerCase()) {
+        showDropdown(target, [item]);
+        return;
+      }
       const key = `bookmark-folder:${item.id}`;
       toggleMenu(key, () => openFolder(item, target.getBoundingClientRect(), key));
       return;
@@ -231,7 +244,7 @@
     return rows;
   }
 
-  async function openFolder(folder: BookmarkView, anchor: DOMRect, key: string, unwrap = true) {
+  async function openFolder(folder: BookmarkView, anchor: DOMRect, key: string) {
     const owner = profile;
     if (owner === null) return;
     const children = await list(owner, folder.id);
@@ -245,18 +258,6 @@
           },
         },
       ]);
-      return;
-    }
-    // A single imported root often contains just "Other Bookmarks" or
-    // "Bookmarks Menu". Open its contents directly instead of a lone submenu.
-    if (
-      unwrap &&
-      key === "bookmarks-other" &&
-      imported(folder) &&
-      children.length === 1 &&
-      children[0]?.url === null
-    ) {
-      await openFolder(children[0], anchor, key, false);
       return;
     }
     if (children.length === 0) {
@@ -290,17 +291,6 @@
     if (cut.length === 0) return;
     const anchor = target.getBoundingClientRect();
     toggleMenu("bookmarks-more", () => openEntries(owner, cut, anchor, "bookmarks-more"));
-  }
-
-  function openOthers(event: MouseEvent) {
-    const target = event.currentTarget;
-    if (!(target instanceof HTMLElement) || profile === null) return;
-    const owner = profile;
-    const anchor = target.getBoundingClientRect();
-    // One import opens straight into its folder; several list theirs.
-    const key = "bookmarks-other";
-    if (others.length === 1) toggleMenu(key, () => openFolder(others[0]!, anchor, key));
-    else if (others.length > 1) toggleMenu(key, () => openEntries(owner, others, anchor, key));
   }
 </script>
 
@@ -341,12 +331,22 @@
   {/if}
   {#if others.length > 0}
     <span class="rule" aria-hidden="true"></span>
-    <button type="button" class="mark others" aria-haspopup="menu" onclick={openOthers}>
+    <button
+      type="button"
+      class="mark others"
+      aria-haspopup="dialog"
+      aria-expanded={dropdown !== null}
+      onclick={(event) => showDropdown(event.currentTarget, others)}
+    >
       <Icon icon={Folder01Icon} size={14} />
       <span class="title">{m.bookmarks_other()}</span>
     </button>
   {/if}
 </div>
+
+{#if dropdown && dropdown.owner === profile}
+  <OtherBookmarks {...dropdown} onclose={() => (dropdown = null)} />
+{/if}
 
 <style>
   .bookmarks-bar {
