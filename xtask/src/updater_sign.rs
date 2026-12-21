@@ -137,8 +137,16 @@ fn check_assets(
 }
 
 pub(crate) fn run(arguments: &[String]) -> Result<(), &'static str> {
-    let [installer, version] = arguments else {
-        return Err("usage: cargo xtask sign-windows-updater <installer.exe> <version>");
+    let (installer, version, config_name) = match arguments {
+        [installer, version] => (installer, version, "tauri.conf.json"),
+        [flag, installer, version] if flag == "--omni" => {
+            (installer, version, "tauri.omni.conf.json")
+        }
+        _ => {
+            return Err(
+                "usage: cargo xtask sign-windows-updater [--omni] <installer.exe> <version>",
+            );
+        }
     };
     let installer = Path::new(installer);
     if installer
@@ -148,9 +156,11 @@ pub(crate) fn run(arguments: &[String]) -> Result<(), &'static str> {
     {
         return Err("the Windows updater artifact must be an NSIS .exe");
     }
+    let config_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../desktop")
+        .join(config_name);
     let config: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../desktop/tauri.conf.json"))
-            .map_err(|_| "cannot read the embedded updater public key")?,
+        &std::fs::read(config_path).map_err(|_| "cannot read the embedded updater public key")?,
     )
     .map_err(|_| "invalid application configuration")?;
     let public = config
