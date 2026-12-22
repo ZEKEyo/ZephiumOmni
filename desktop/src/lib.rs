@@ -8383,6 +8383,35 @@ fn finish_browser_setup(
         window.is_focused().unwrap_or(false),
     ));
 
+    #[cfg(target_os = "windows")]
+    {
+        // WebView2 processes grow back within a minute of a trim, so the
+        // chrome and the pages on screen are trimmed twice a minute.
+        const MEMORY_TRIM_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+        let chrome = window.clone();
+        let trimmed_engine = Arc::downgrade(&engine);
+        let trim_shutdown = shutdown.inner().clone();
+        tauri::async_runtime::spawn(async move {
+            loop {
+                tokio::time::sleep(MEMORY_TRIM_INTERVAL).await;
+                if trim_shutdown.terminal_started() {
+                    break;
+                }
+                // Minimized, the chrome is already low and pages are hidden.
+                if chrome.is_minimized().unwrap_or(false) {
+                    continue;
+                }
+                if !platform::imp::trim_chrome_memory(&chrome) {
+                    break;
+                }
+                let Some(engine) = trimmed_engine.upgrade() else {
+                    break;
+                };
+                engine.trim_visible_memory();
+            }
+        });
+    }
+
     let resize_shell = shell.clone();
     let resize_window = window.clone();
     #[cfg(target_os = "windows")]

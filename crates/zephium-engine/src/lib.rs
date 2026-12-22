@@ -2737,6 +2737,11 @@ impl Engine for WebviewEngine {
         self.run(|| host::best_effort_with(|host| host.release_spare()));
     }
 
+    #[cfg(target_os = "windows")]
+    fn trim_visible_memory(&self) {
+        self.run(|| host::best_effort_with(|host| host.trim_visible_memory()));
+    }
+
     fn set_dormant(&self, ids: Vec<ItemId>, request: u64) {
         // `set_dormant` replaces the host's desired set. Once any profile is
         // retired, even an empty or filtered replacement could resume one of

@@ -2224,6 +2224,13 @@ impl EngineHost {
                 return None;
             }
         };
+        // Pages run at the low memory target from the start. The desktop's
+        // memory timer renews it (`trim_visible_memory`).
+        #[cfg(target_os = "windows")]
+        {
+            use wry::WebViewExtWindows;
+            let _ = view.set_memory_usage_level(wry::MemoryUsageLevel::Low);
+        }
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         popup_policy.bind(&view);
         // Lets Safari's Web Inspector reach tab pages and the content scripts

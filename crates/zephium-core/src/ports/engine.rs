@@ -1118,6 +1118,9 @@ pub trait Engine {
     /// Close the warm spare, if one is waiting: browsing has gone quiet, and
     /// the next completed load warms another.
     fn release_spare(&self) {}
+    /// Asks the pages on screen to give idle memory back to the system. The
+    /// pages keep running.
+    fn trim_visible_memory(&self) {}
     /// Hidden views the shell's idle policy wants suspended. The engine
     /// suspends where it has a primitive (WebView2, WebKit scheduling policy)
     /// and resumes implicitly when a view becomes visible again. A page that

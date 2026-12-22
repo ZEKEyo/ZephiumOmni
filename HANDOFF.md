@@ -35,6 +35,21 @@ not affiliated with the Zephium project.
     popup on the new tab page, macOS (unchanged), the native qualification
     probe. Extensions that need the current page show their own error or
     nothing on these pages.
+- On `perf/memory`, not published:
+  - Pinned thumbtacks in the puzzle menu are solid with a heavier outline.
+  - Page views start at WebView2's low memory target. Every 30 s a timer in
+    `desktop/src/lib.rs` renews it for visible pages
+    (`trim_visible_memory`) and the frame (`trim_chrome_memory`).
+    Skipped while minimized.
+  - Measured in a standalone WebView2 159 host (14 public extensions, muted
+    YouTube at 720p; excludes Zephium's own process and frame): private
+    working set 921-971 MB before, 205-465 MB after. Commit is unchanged
+    (about 1.4 GB): idle memory is paged out, not freed. Trimming
+    mid-scroll added no dropped frames.
+  - Same host, no extensions and no trimming: 580 MB. Media buffer, GPU
+    memory, low-end device, V8 size and renderer limit flags did not help.
+  - Next real saving: closing the hidden host page of each extension freed
+    about 170 MB of commit, but loses live badges while closed.
 - The user confirmed everything else in build 18 works. Backup is not
   tested yet.
 - Notes for build 18 and earlier are in [HANDOFF-history.md](HANDOFF-history.md).

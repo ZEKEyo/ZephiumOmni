@@ -859,6 +859,45 @@ pub fn set_chrome_minimized(window: &WebviewWindow, minimized: bool) {
     });
 }
 
+/// Renews the chrome's low memory target, which trims its WebView2 processes;
+/// they grow back as it runs. A hidden or minimized chrome keeps its own
+/// state. False once the window is gone.
+pub fn trim_chrome_memory(window: &WebviewWindow) -> bool {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    let label = window.label().to_owned();
+    window
+        .with_webview(move |webview| {
+            let away = CHROME_VISIBILITY.with(|views| {
+                views
+                    .borrow()
+                    .get(&label)
+                    .is_some_and(|view| view.hidden || view.minimized)
+            });
+            if away {
+                return;
+            }
+            // SAFETY: Tauri supplies the live controller for the duration of
+            // this UI-thread callback.
+            unsafe {
+                let Ok(memory) = webview
+                    .controller()
+                    .CoreWebView2()
+                    .and_then(|core| core.cast::<ICoreWebView2_19>())
+                else {
+                    return;
+                };
+                let _ =
+                    memory.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+                let _ =
+                    memory.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+            }
+        })
+        .is_ok()
+}
+
 thread_local! {
     /// The windows whose sidebar is hidden. The caption's reveal begins where
     /// the sidebar's card ends, not where the chrome behind the page does.
