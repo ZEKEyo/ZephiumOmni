@@ -7,7 +7,7 @@ not affiliated with the Zephium project.
 
 ## Status (2026-12-21)
 
-- Build 20 (`1.0.5-omni.20`, `84bf5b14b`, run 50809747778) is live on
+- Build 20 (`1.0.5-omni.20`, `84bf5b14b`, run 50809747778) was published to
   `omni-latest`. All five jobs passed; `latest.json` reads `1.0.5-omni.20`.
   Run 19 was the branch check. It adds, with the user's go-ahead:
   - `feat/puzzle-pins`: the puzzle menu (`ExtensionsMenu.svelte`) pins with
@@ -35,7 +35,10 @@ not affiliated with the Zephium project.
     popup on the new tab page, macOS (unchanged), the native qualification
     probe. Extensions that need the current page show their own error or
     nothing on these pages.
-- On `perf/memory`, not published:
+- Build 22 (`1.0.5-omni.22`, `ff704ee24`, run 50983604355) is live on
+  `omni-latest`; all five jobs passed. The user measured about
+  200-800 MB in total with a video playing and 1.2 GB peaks on page load. It
+  adds `perf/memory`:
   - Pinned thumbtacks in the puzzle menu are solid with a heavier outline.
   - Page views start at WebView2's low memory target. Every 30 s a timer in
     `desktop/src/lib.rs` renews it for visible pages
@@ -50,6 +53,12 @@ not affiliated with the Zephium project.
     memory, low-end device, V8 size and renderer limit flags did not help.
   - Next real saving: closing the hidden host page of each extension freed
     about 170 MB of commit, but loses live badges while closed.
+- On `perf/memory-peaks`, not published: pages are trimmed every 3 s, the
+  frame every 15 s. Same test host, sampled each second, private working set:
+  - Steady video, average: 1068 MB untrimmed, 690 MB at 30 s, 342-354 MB at
+    3 s. Page load peak: 1393, 1373 and 990-1016 MB.
+  - No more CPU or dropped frames. 2 s gained little; at 1 s the video was not
+    playing at the end of the one run (cause unknown).
 - The user confirmed everything else in build 18 works. Backup is not
   tested yet.
 - Notes for build 18 and earlier are in [HANDOFF-history.md](HANDOFF-history.md).

@@ -8385,13 +8385,17 @@ fn finish_browser_setup(
 
     #[cfg(target_os = "windows")]
     {
-        // WebView2 processes grow back within a minute of a trim, so the
-        // chrome and the pages on screen are trimmed twice a minute.
-        const MEMORY_TRIM_INTERVAL: std::time::Duration = std::time::Duration::from_secs(30);
+        // A page that plays or loads grows back within seconds of a trim, so
+        // pages on screen are trimmed every few seconds. Measured on a playing
+        // video, that halved average use against every 30 s with no more CPU
+        // or dropped frames. The chrome is mostly idle and needs it less.
+        const MEMORY_TRIM_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
+        const CHROME_TRIM_EVERY: u32 = 5;
         let chrome = window.clone();
         let trimmed_engine = Arc::downgrade(&engine);
         let trim_shutdown = shutdown.inner().clone();
         tauri::async_runtime::spawn(async move {
+            let mut round: u32 = 0;
             loop {
                 tokio::time::sleep(MEMORY_TRIM_INTERVAL).await;
                 if trim_shutdown.terminal_started() {
@@ -8401,7 +8405,8 @@ fn finish_browser_setup(
                 if chrome.is_minimized().unwrap_or(false) {
                     continue;
                 }
-                if !platform::imp::trim_chrome_memory(&chrome) {
+                round = (round + 1) % CHROME_TRIM_EVERY;
+                if round == 0 && !platform::imp::trim_chrome_memory(&chrome) {
                     break;
                 }
                 let Some(engine) = trimmed_engine.upgrade() else {
