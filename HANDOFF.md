@@ -53,7 +53,7 @@ not affiliated with the Zephium project.
     memory, low-end device, V8 size and renderer limit flags did not help.
   - Next real saving: closing the hidden host page of each extension freed
     about 170 MB of commit, but loses live badges while closed.
-- Build 24 (`1.0.5-omni.24`, `c8a696803`, run 50990942604) is live on
+- Build 24 (`1.0.5-omni.24`, `c8a696803`, run 50990942604) was published to
   `omni-latest`. The user measured about 400 MB in total, with some spikes,
   and accepts that. Pages are trimmed every 3 s, the
   frame every 15 s. Same test host, sampled each second, private working set:
@@ -61,7 +61,9 @@ not affiliated with the Zephium project.
     3 s. Page load peak: 1393, 1373 and 990-1016 MB.
   - No more CPU or dropped frames. 2 s gained little; at 1 s the video was not
     playing at the end of the one run (cause unknown).
-- On `fix/extension-invocation`, not published: extensions that need the
+- Build 26 (`1.0.5-omni.26`, `e8d8d2068`, run 51000695348) is live on
+  `omni-latest`. The user confirmed Volume Master, and Shazam and AHA Music
+  after a few refreshes. Extensions that need the
   person's click (`activeTab`, `tabCapture`) failed, because Chromium never
   learned of clicks on Zephium's own toolbar ("Extension has not been invoked
   for the current page"). Reported with Volume Master, Shazam and AHA Music.
@@ -76,7 +78,30 @@ not affiliated with the Zephium project.
     Edge's private APIs to it). WebView2 has no `Extensions.triggerAction`.
   - The shipped scripts passed in a standalone WebView2 159 host with those
     three extensions, one without a popup, an offscreen recorder, and pages
-    that cancel right clicks. The Rust path has not run live.
+    that cancel right clicks.
+- Released next, being built: `fix/extension-popup-growth`, from the user's build 26 report.
+  - Shazam's song list never opened: the popup followed only the body box, so
+    overflowing content stayed cut off under overlay scrollbars.
+    `popup-size.js` now also follows page changes and looks every 250 ms.
+    Reproduced and fixed in the standalone host (251 to 496 px and back).
+  - Popups wait up to 400 ms for content instead of flashing a 25 px strip,
+    and sit on white as in Chrome (Shazam's black text was on near-black).
+  - A page busy for over 0.4 s missed the hidden click: no access, and its real
+    menu then flashed. The wait is now 1.5 s and a late menu is swallowed
+    (`LATE_UNTIL` in `platform/windows/extensions.rs`). Likely cause of the
+    first failed tries; not confirmed in Zephium.
+- Same build, not yet tried by the user: `perf/extension-startup` (on top of the branch above). The user
+  reported 5-6 s after launch before anything responds.
+  - Cause: each extension was added to WebView2 again on every launch, one after
+    another on the window's thread, ahead of all other work. In the standalone
+    host 15 public extensions took 5.5 s, and 4.4 s on a second launch.
+  - `webext_windows_startup.rs` records which package each was added from
+    (`zephium-extensions.json` in the profile) and only switches a match on:
+    0.13 s for all 15. Host pages (about 2 s in total) load one at a time with
+    gaps for the person's own work.
+  - The record is written 30 s after an add: a browser killed 1 s after one
+    forgets it, 30 s after keeps it. So the first launch after an update is
+    still slow, and the gain needs that session to last over 30 s.
 - The user confirmed everything else in build 18 works. Backup is not
   tested yet.
 - Notes for build 18 and earlier are in [HANDOFF-history.md](HANDOFF-history.md).
