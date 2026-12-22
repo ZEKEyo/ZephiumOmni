@@ -11,6 +11,35 @@ const WORKER_COMPAT: &str = include_str!("windows/worker-compat.js");
 const HOST_SCRIPT: &str = include_str!("windows/action-host.js");
 pub const POPUP_TARGET_SCRIPT: &str = include_str!("windows/popup-target.js");
 pub const POPUP_SIZE_SCRIPT: &str = include_str!("windows/popup-size.js");
+/// Hides the host's own right click from the page it lands on.
+pub const INVOKE_SHIELD_SCRIPT: &str = include_str!("windows/invoke-shield.js");
+
+/// Whether the extension relies on access Chromium lends only once the person
+/// invokes it: the active tab, or capturing its sound and picture.
+pub fn needs_invocation(manifest: &Value) -> bool {
+    ["permissions", "optional_permissions"]
+        .iter()
+        .filter_map(|key| manifest.get(key).and_then(Value::as_array))
+        .flatten()
+        .any(|value| matches!(value.as_str(), Some("activeTab" | "tabCapture")))
+}
+
+/// The host invokes an extension through a menu item it owns for one click,
+/// which needs a permission that carries no access and no warning.
+fn allow_invocation(manifest: &mut Value) {
+    if !needs_invocation(manifest) {
+        return;
+    }
+    let permissions = &mut manifest["permissions"];
+    if !permissions.is_array() {
+        *permissions = Value::Array(Vec::new());
+    }
+    if let Some(values) = permissions.as_array_mut() {
+        if !values.iter().any(|value| value == "contextMenus") {
+            values.push(Value::String("contextMenus".into()));
+        }
+    }
+}
 
 pub fn prepare(dir: &Path, sites: Option<&[String]>) -> Result<(), String> {
     let manifest = crate::manifest::Manifest::load(dir).map_err(|e| e.to_string())?;
@@ -21,6 +50,7 @@ pub fn prepare(dir: &Path, sites: Option<&[String]>) -> Result<(), String> {
     if let Some(sites) = sites {
         narrow_hosts(&mut raw, sites)?;
     }
+    allow_invocation(&mut raw);
     let owned = dir.join(HOST_DIRECTORY);
     fs::create_dir(&owned).map_err(|e| e.to_string())?;
     fs::write(
@@ -104,7 +134,7 @@ pub fn is_prepared(dir: &Path, revision: &str) -> bool {
 
 pub fn access_revision(sites: Option<&[String]>) -> String {
     let mut hash = Sha256::new();
-    hash.update(b"zephium-windows-manifest-v2");
+    hash.update(b"zephium-windows-manifest-v3");
     hash.update(OBSERVER);
     hash.update(WORKER_COMPAT);
     hash.update(HOST_SCRIPT);
@@ -292,6 +322,35 @@ mod tests {
         ] {
             assert!(narrow_hosts(&mut manifest, &[site.into()]).is_err());
         }
+    }
+
+    #[test]
+    fn only_extensions_that_need_invoking_gain_the_menu_permission() {
+        for (mut manifest, expected) in [
+            (
+                json!({"permissions":["tabCapture","storage"]}),
+                json!(["tabCapture", "storage", "contextMenus"]),
+            ),
+            (
+                json!({"permissions":["contextMenus","activeTab"]}),
+                json!(["contextMenus", "activeTab"]),
+            ),
+            (
+                json!({"optional_permissions":["activeTab"]}),
+                json!(["contextMenus"]),
+            ),
+            (json!({"permissions":["storage"]}), json!(["storage"])),
+        ] {
+            allow_invocation(&mut manifest);
+            assert_eq!(manifest["permissions"], expected);
+        }
+        let mut plain = json!({"name":"Plain"});
+        allow_invocation(&mut plain);
+        assert!(plain.get("permissions").is_none());
+        // Limited to some sites, an extension loses the active tab with them.
+        let mut limited = json!({"permissions":["activeTab"]});
+        narrow_hosts(&mut limited, &["example.com".into()]).unwrap();
+        assert!(!needs_invocation(&limited));
     }
 
     #[test]

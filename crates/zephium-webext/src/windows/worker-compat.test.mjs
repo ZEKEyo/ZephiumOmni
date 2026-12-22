@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('./worker-compat.js', import.meta.url), 'utf8');
 function event() {
   const listeners = new Set();
-  return {listeners, addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn),
+  return {listeners, addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn), hasListener: fn => listeners.has(fn),
     emit: (...args) => [...listeners].map(fn => fn(...args))};
 }
 function fixture() {
@@ -135,4 +135,24 @@ test('action relay checks host identity and honors listener removal and popup ch
   chrome.action.getPopup = async () => chrome.runtime.getURL('popup.html');
   assert.match((await dispatch()).error, /Action changed/);
   assert.deepEqual(seen, [23]);
+});
+
+test('the host invocation item stays hidden from the extension and names its tab for capture', async () => {
+  const native = event(), asked = [];
+  const chrome = {contextMenus: {onClicked: native}, tabCapture: {getMediaStreamId: async options => { asked.push(options); }}};
+  vm.runInContext(source, vm.createContext({chrome, URL, setTimeout, clearTimeout}));
+  const seen = [], listener = info => seen.push(info.menuItemId);
+  chrome.contextMenus.onClicked.addListener(listener);
+  chrome.contextMenus.onClicked.addListener(listener);
+  await chrome.tabCapture.getMediaStreamId();
+  native.emit({menuItemId: 'zephium-invoke-1'}, {id: 5});
+  native.emit({menuItemId: 'own'}, {id: 6});
+  assert.deepEqual(seen, ['own']);
+  await chrome.tabCapture.getMediaStreamId();
+  await chrome.tabCapture.getMediaStreamId({targetTabId: 9});
+  assert.deepEqual(JSON.parse(JSON.stringify(asked)), [{}, {targetTabId: 5}, {targetTabId: 9}]);
+  assert.equal(chrome.contextMenus.onClicked.hasListener(listener), true);
+  chrome.contextMenus.onClicked.removeListener(listener);
+  native.emit({menuItemId: 'own'}, {id: 6});
+  assert.deepEqual(seen, ['own']);
 });

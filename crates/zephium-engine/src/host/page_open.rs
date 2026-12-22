@@ -306,6 +306,10 @@ pub(super) fn filter_windows_context_menu(
     args:&webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2ContextMenuRequestedEventArgs,
 ) -> bool {
     use windows::{core::PWSTR, Win32::System::Com::CoTaskMemFree};
+    // The host's own click for an extension the person invoked: no menu.
+    if crate::platform::imp::extensions::choose_invocation(args) {
+        return false;
+    }
     let Some(activity) = navigation.activity_snapshot() else {
         return false;
     };

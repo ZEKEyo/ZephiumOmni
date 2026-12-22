@@ -96,3 +96,37 @@
     return true;
   });
 })();
+
+// The host invokes the extension by choosing a menu item of its own (see
+// action-host.js). The extension must not mistake it for one of its items,
+// and a capture that names no tab means the one the person invoked it on.
+(() => {
+  const {contextMenus, tabCapture} = chrome;
+  const event = contextMenus?.onClicked;
+  if (!event) return;
+  const ours = info => typeof info?.menuItemId === 'string' && info.menuItemId.startsWith('zephium-invoke-');
+  const wrapped = new Map();
+  const {addListener: add, removeListener: remove, hasListener: has} = event;
+  let invokedTab = null;
+  Reflect.apply(add, event, [(info, tab) => { if (ours(info) && Number.isInteger(tab?.id)) invokedTab = tab.id; }]);
+  event.addListener = function (listener) {
+    if (typeof listener !== 'function' || wrapped.has(listener)) return;
+    const guarded = (info, tab) => { if (!ours(info)) return listener(info, tab); };
+    wrapped.set(listener, guarded);
+    Reflect.apply(add, event, [guarded]);
+  };
+  event.removeListener = function (listener) {
+    if (!wrapped.has(listener)) return;
+    Reflect.apply(remove, event, [wrapped.get(listener)]);
+    wrapped.delete(listener);
+  };
+  if (has) event.hasListener = listener => wrapped.has(listener);
+  const streamId = tabCapture?.getMediaStreamId;
+  if (!streamId) return;
+  tabCapture.getMediaStreamId = function (...args) {
+    const callback = args.find(value => typeof value === 'function');
+    const options = {...(args[0] && typeof args[0] === 'object' ? args[0] : {})};
+    if (invokedTab !== null) options.targetTabId ??= invokedTab;
+    return Reflect.apply(streamId, this, callback ? [options, callback] : [options]);
+  };
+})();

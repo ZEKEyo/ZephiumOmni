@@ -35,7 +35,7 @@ not affiliated with the Zephium project.
     popup on the new tab page, macOS (unchanged), the native qualification
     probe. Extensions that need the current page show their own error or
     nothing on these pages.
-- Build 22 (`1.0.5-omni.22`, `ff704ee24`, run 50983604355) is live on
+- Build 22 (`1.0.5-omni.22`, `ff704ee24`, run 50983604355) was published to
   `omni-latest`; all five jobs passed. The user measured about
   200-800 MB in total with a video playing and 1.2 GB peaks on page load. It
   adds `perf/memory`:
@@ -53,12 +53,30 @@ not affiliated with the Zephium project.
     memory, low-end device, V8 size and renderer limit flags did not help.
   - Next real saving: closing the hidden host page of each extension freed
     about 170 MB of commit, but loses live badges while closed.
-- On `perf/memory-peaks`, not published: pages are trimmed every 3 s, the
+- Build 24 (`1.0.5-omni.24`, `c8a696803`, run 50990942604) is live on
+  `omni-latest`. The user measured about 400 MB in total, with some spikes,
+  and accepts that. Pages are trimmed every 3 s, the
   frame every 15 s. Same test host, sampled each second, private working set:
   - Steady video, average: 1068 MB untrimmed, 690 MB at 30 s, 342-354 MB at
     3 s. Page load peak: 1393, 1373 and 990-1016 MB.
   - No more CPU or dropped frames. 2 s gained little; at 1 s the video was not
     playing at the end of the one run (cause unknown).
+- On `fix/extension-invocation`, not published: extensions that need the
+  person's click (`activeTab`, `tabCapture`) failed, because Chromium never
+  learned of clicks on Zephium's own toolbar ("Extension has not been invoked
+  for the current page"). Reported with Volume Master, Shazam and AHA Music.
+  - `extensions::invoke` (`platform/windows/extensions.rs`) makes Chromium
+    record it: the host page adds a menu item, a right click hidden from the
+    page (`invoke-shield.js`) asks for the menu, `choose_invocation` picks the
+    item unseen. About 15 ms; short timeouts, then the popup opens without it.
+  - `windows::prepare` adds `contextMenus` to those extensions only (manifest
+    revision v3). `popup-target.js` points popup capture at the page under it;
+    `worker-compat.js` hides the item from the extension.
+  - Rejected: `--allowlisted-extension-id` (one extension only, and it opens
+    Edge's private APIs to it). WebView2 has no `Extensions.triggerAction`.
+  - The shipped scripts passed in a standalone WebView2 159 host with those
+    three extensions, one without a popup, an offscreen recorder, and pages
+    that cancel right clicks. The Rust path has not run live.
 - The user confirmed everything else in build 18 works. Backup is not
   tested yet.
 - Notes for build 18 and earlier are in [HANDOFF-history.md](HANDOFF-history.md).

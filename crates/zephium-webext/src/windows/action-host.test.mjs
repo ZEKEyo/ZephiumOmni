@@ -247,3 +247,19 @@ test('a per-tab icon is not reused for a tab with no page', async () => {
   assert.equal(state.snapshots, 2);
   assert.equal(messages.at(-1).pageless, true);
 });
+
+test('an invocation adds one menu item, reports its click and always removes it', async () => {
+  const listeners = new Set(), items = new Set(), window = {};
+  const chrome = {runtime: {id: 'fixture', getManifest: () => ({}), onMessage: {addListener() {}}}, webview: {postMessage() {}},
+    contextMenus: {onClicked: {addListener: fn => listeners.add(fn), removeListener: fn => listeners.delete(fn)},
+      create: ({id}, done) => { items.add(id); done(); }, remove: (id, done) => { items.delete(id); done(); }}};
+  vm.runInNewContext(source, {chrome, window, setTimeout, clearTimeout, Promise});
+  assert.equal(await window.__zephiumInvoke('zephium-invoke-1'), true);
+  assert.deepEqual([...items], ['zephium-invoke-1']);
+  for (const listener of listeners) listener({menuItemId: 'zephium-invoke-1'});
+  assert.equal(await window.__zephiumInvoked('zephium-invoke-1', true), true);
+  assert.equal(await window.__zephiumInvoke('zephium-invoke-2'), true);
+  assert.equal(await window.__zephiumInvoked('zephium-invoke-2', false), false);
+  assert.equal(await window.__zephiumInvoked('unknown', true), false);
+  assert.equal(items.size + listeners.size, 0);
+});

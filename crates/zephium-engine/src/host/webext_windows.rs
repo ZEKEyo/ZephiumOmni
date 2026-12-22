@@ -207,6 +207,8 @@ struct Install {
     native: ICoreWebView2BrowserExtension,
     bridge: ExtensionView,
     action: Rc<RefCell<Action>>,
+    // It relies on access Chromium lends only once it is invoked.
+    invocable: bool,
 }
 
 impl super::EngineHost {
@@ -593,6 +595,7 @@ impl super::EngineHost {
                 native: item,
                 bridge,
                 action,
+                invocable: zephium_webext::windows::needs_invocation(manifest.raw()),
             },
         );
         Ok(loaded)
@@ -1238,6 +1241,25 @@ impl super::EngineHost {
         )
     }
 
+    /// Records with Chromium that the person invoked this extension on this
+    /// page. Without it the extension still opens, short of what needs it.
+    fn mark_extension_invoked(&self, runtime: ExtensionRuntimeInstance, tab: ItemId) {
+        let (Some(install), Some(page)) = (
+            self.windows_extensions
+                .installs
+                .get(&(runtime.profile(), runtime.install_id()))
+                .filter(|install| install.runtime == runtime && install.invocable),
+            self.views.get(&tab),
+        ) else {
+            return;
+        };
+        match native::invoke(&install.bridge.view.webview(), &page.webview()) {
+            Ok(true) => {}
+            Ok(false) => eprintln!("extensions: the page offered no way to invoke an extension"),
+            Err(error) => eprintln!("extensions: an extension was not invoked: {error}"),
+        }
+    }
+
     fn present_windows_extension_popup(
         &mut self,
         request: ExtensionActionRequest,
@@ -1295,12 +1317,13 @@ impl super::EngineHost {
             let Some(native_tab) = native_tab.filter(|_| window_id.is_some()) else {
                 return Err(ExtensionActionRejection::ActionDisabled);
             };
-            action.open_request = Some((
+            drop(action);
+            self.mark_extension_invoked(runtime, request.tab());
+            install.action.borrow_mut().open_request = Some((
                 request.tab(),
                 std::time::Instant::now() + std::time::Duration::from_secs(5),
                 8,
             ));
-            drop(action);
             install
                 .bridge
                 .view
@@ -1356,6 +1379,9 @@ impl super::EngineHost {
                 return Err(ExtensionActionRejection::TabUnavailable);
             }
             None => {}
+        }
+        if window_id.is_some() {
+            self.mark_extension_invoked(runtime, request.tab());
         }
         let resource = self
             .native_resources

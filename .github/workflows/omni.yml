@@ -68,6 +68,7 @@ jobs:
       - run: cargo test --locked -p zephium-core audio
       - run: cargo test --locked -p zephium-app -- _awake keeps_running
       - run: cargo test --locked -p zephium-app shell::tests::tabs
+      - run: cargo test --locked -p zephium-webext windows
       - run: cargo test --locked -p zephium-app settings_keeps_focus_while_opening_store_tabs
       - run: cargo test --locked -p zephium-store windows_work_storage
       - run: cargo test --locked -p zephium-store hub::bookmarks

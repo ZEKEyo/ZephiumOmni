@@ -105,6 +105,31 @@
     chrome.runtime.sendMessage({__zephiumActionClick: true, tabId})
       .then(() => refresh(), () => refresh());
   };
+  // Chromium lends activeTab and tab capture only to an extension the person
+  // invoked. Its own toolbar is not used here, so the host chooses a menu
+  // item of the extension's instead: created for one click, then removed.
+  let invocation = null;
+  window.__zephiumInvoke = token => new Promise(resolve => {
+    const menus = chrome.contextMenus;
+    if (!menus) { resolve(false); return; }
+    let settle;
+    const clicked = new Promise(done => { settle = done; });
+    const listener = info => { if (info.menuItemId === token) settle(true); };
+    menus.onClicked.addListener(listener);
+    invocation = {token, clicked, settle, listener};
+    menus.create({id: token, title: token, contexts: ['all']}, () => resolve(!chrome.runtime.lastError));
+  });
+  window.__zephiumInvoked = async (token, chosen) => {
+    const current = invocation;
+    if (current?.token !== token) return false;
+    invocation = null;
+    const timer = setTimeout(() => current.settle(false), chosen ? 250 : 0);
+    const granted = await current.clicked;
+    clearTimeout(timer);
+    chrome.contextMenus.onClicked.removeListener(current.listener);
+    chrome.contextMenus.remove(token, () => void chrome.runtime.lastError);
+    return granted;
+  };
   chrome.runtime.onMessage.addListener((message, sender) => {
     if (sender.id === chrome.runtime.id && message?.__zephiumActionChanged === true) {
       iconDirty = true;
