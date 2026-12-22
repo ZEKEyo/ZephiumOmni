@@ -2,6 +2,8 @@
 use crate::platform::imp::extensions as native;
 #[path = "webext_windows_popup.rs"]
 mod popup;
+#[path = "webext_windows_startup.rs"]
+mod startup;
 
 use super::resources::{NativeResourceClass, NativeResourceLease};
 use serde_json::{json, Value};
@@ -163,6 +165,7 @@ pub(super) struct WindowsExtensions {
     // click's later toolbar IPC dismisses instead of reopening it.
     dismissed_action: Option<(ExtensionRuntimeInstance, ItemId, std::time::Instant)>,
     navigation: HashMap<ProfileId, super::permits::ExtensionNavigationGrants>,
+    starting: startup::Starting,
 }
 
 impl WindowsExtensions {
@@ -209,6 +212,8 @@ struct Install {
     action: Rc<RefCell<Action>>,
     // It relies on access Chromium lends only once it is invoked.
     invocable: bool,
+    // When it was added and from where, until that is recorded.
+    added: Option<(std::time::Instant, PathBuf)>,
 }
 
 impl super::EngineHost {
@@ -386,6 +391,10 @@ impl super::EngineHost {
         {
             self.close_windows_extension_popup();
         }
+        if self.forget_waiting_extensions(profile) {
+            eprintln!("extensions: retirement could not disable a waiting extension");
+            self.unverifiable_browser_processes.insert(profile);
+        }
         let keys: Vec<_> = self
             .windows_extensions
             .installs
@@ -417,18 +426,6 @@ impl super::EngineHost {
             self.forget_windows_extensions(profile);
         }
         self.windows_extensions.startups.clear();
-    }
-
-    pub(crate) fn load_web_extension(&mut self, profile: ProfileId, load: WebExtensionLoad) {
-        let install = load.install;
-        let result = self.load_windows_extension(profile, load);
-        self.sink.emit(EngineEvent::WebExtensionSettled {
-            profile,
-            install,
-            result,
-        });
-        self.sink
-            .emit(EngineEvent::ExtensionActionsInvalidated { profile });
     }
 
     fn load_windows_extension(
@@ -511,8 +508,7 @@ impl super::EngineHost {
         let result = (|| {
             let native_profile = native::profile(&bridge.view.webview())
                 .map_err(|error| format!("Extension profile: {error}"))?;
-            let item = native::add(&native_profile, &load.root)
-                .map_err(|error| format!("AddBrowserExtension: {error}"))?;
+            let (item, added) = self.install_extension(profile, &native_profile, &load)?;
             let result = (|| {
                 if native::extension_id(&item).map_err(|e| e.to_string())? != load.extension_id {
                     return Err(
@@ -534,10 +530,10 @@ impl super::EngineHost {
                 rollback_failed = native::enable(&item, false).is_err();
                 return Err(error);
             }
-            Ok(item)
+            Ok((item, added))
         })();
-        let item = match result {
-            Ok(item) => item,
+        let (item, added) = match result {
+            Ok(installed) => installed,
             Err(error) => {
                 self.close_extension_view(profile, bridge);
                 // Package rejection, ID mismatch and add/enable errors belong
@@ -596,12 +592,17 @@ impl super::EngineHost {
                 bridge,
                 action,
                 invocable: zephium_webext::windows::needs_invocation(manifest.raw()),
+                added: added.then(|| (std::time::Instant::now(), load.root)),
             },
         );
+        if added {
+            self.settle_extension_records();
+        }
         Ok(loaded)
     }
 
     pub(crate) fn unload_web_extension(&mut self, profile: ProfileId, install: ExtensionInstallId) {
+        self.cancel_waiting_extension(profile, install);
         if self.windows_extensions.popup.as_ref().is_some_and(|popup| {
             popup.runtime.profile() == profile && popup.runtime.install_id() == install
         }) {
@@ -624,6 +625,8 @@ impl super::EngineHost {
 
     pub(crate) fn remove_web_extension(&mut self, profile: ProfileId, load: WebExtensionLoad) {
         self.close_windows_extension_popup();
+        self.cancel_waiting_extension(profile, load.install);
+        self.record_extension(profile, &load.extension_id, None);
         let mut native_change_started = false;
         let result = (|| -> Result<(), String> {
             if let Some(install) = self

@@ -75,6 +75,26 @@ jobs:
       - run: cargo test --locked -p zephium-import
       - run: cargo test --locked -p zephium-app shell::tests::onboarding
 
+  # Beside the others: the engine is slow to compile and shares little.
+  engine-tests:
+    name: Extension engine tests (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: omni-engine
+      - run: cargo test --locked -p zephium-engine --lib -- webext_windows::startup host_recovery a_completion
+
   # Upstream checks the IPC contracts on macOS. Generated on Windows they may
   # differ for platform reasons, so this job shows the drift and keeps the
   # regenerated files; it does not hold back the release.
@@ -185,7 +205,7 @@ jobs:
 
   publish:
     name: Publish omni-latest
-    needs: [frame, layout-tests, installer]
+    needs: [frame, layout-tests, engine-tests, installer]
     # A run started by hand on another branch checks and builds it only.
     if: github.ref == 'refs/heads/omni'
     runs-on: ubuntu-24.04
