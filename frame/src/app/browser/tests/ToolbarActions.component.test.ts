@@ -173,6 +173,13 @@ test("each row’s thumbtack pins it in place, and the list sorts pinned first",
   expect(order()).toEqual(["Extension a", "Extension b", ...numbered]);
   await second.click();
   await expect.element(second).toHaveAttribute("aria-pressed", "true");
+  // A pinned thumbtack is solid and heavier, not only another colour.
+  const glyph = (button: Element) => button.querySelector("svg")!;
+  expect(getComputedStyle(glyph(first.element())).fill).toBe("none");
+  expect(getComputedStyle(glyph(second.element())).fill).not.toBe("none");
+  const weight = (button: Element) =>
+    Number(glyph(button).querySelector("path")!.getAttribute("stroke-width"));
+  expect(weight(second.element())).toBeGreaterThan(weight(first.element()));
   await expect.poll(order).toEqual(["Extension b", "Extension a", ...numbered]);
   await first.click();
   await expect.element(first).toHaveAttribute("aria-pressed", "true");

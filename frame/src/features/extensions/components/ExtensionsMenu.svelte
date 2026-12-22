@@ -188,7 +188,7 @@
             title={row.extension.pinned ? m.toolbar_unpin_extension() : m.toolbar_pin_extensions()}
             onclick={(event) => void pin(row.extension, event.currentTarget)}
           >
-            <Icon icon={PinIcon} size={15} />
+            <Icon icon={PinIcon} size={15} strokeWidth={row.extension.pinned ? 2.4 : 1.5} />
           </button>
         </li>
         {#if failed.has(row.extension.install_id)}
@@ -275,6 +275,11 @@
 
   .pin[aria-pressed="true"] {
     color: var(--color-accent);
+  }
+
+  /* Pinned reads as a solid pin, not only another colour. */
+  .pin[aria-pressed="true"] :global(svg) {
+    fill: currentcolor;
   }
 
   .pin[aria-disabled="true"] {
