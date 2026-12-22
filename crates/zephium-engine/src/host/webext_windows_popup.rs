@@ -20,7 +20,10 @@ use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindow
 use windows::Win32::UI::WindowsAndMessaging::*;
 use zephium_core::geometry::Rect;
 
-pub(super) const BACKGROUND: (u8, u8, u8, u8) = (26, 26, 29, 255);
+/// What shows behind a popup that paints no background. White, as in Chrome:
+/// those are written with dark text. One that asks for a dark color scheme
+/// still gets Chromium's dark canvas.
+pub(super) const BACKGROUND: (u8, u8, u8, u8) = (255, 255, 255, 255);
 /// Follows the foreground after the popup loses it, so a question WebView2
 /// asks over the popup does not close the popup under it.
 const FOLLOW_TIMER: usize = 2;

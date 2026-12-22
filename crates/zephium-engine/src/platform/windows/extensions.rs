@@ -11,7 +11,7 @@ use webview2_com::{
     ProfileGetBrowserExtensionsCompletedHandler,
 };
 use windows::core::{Interface, HSTRING, PWSTR};
-use windows::Win32::Foundation::E_FAIL;
+use windows::Win32::Foundation::{E_FAIL, POINT};
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, MsgWaitForMultipleObjectsEx, PeekMessageW, PostQuitMessage, TranslateMessage,
     MSG, MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, WM_QUIT,
@@ -26,11 +26,21 @@ const TIMED_OUT: &str = "Native extension operation timed out.";
 // thread for the whole deadline again, so they are refused for a while.
 const CDP_PAUSE: Duration = Duration::from_secs(30);
 
+// How long a busy page may take to answer the host's right click. A person
+// waits this long for the extension at worst; without it they get one that
+// cannot reach the page.
+const MENU_BUDGET: Duration = Duration::from_millis(1500);
+// A click nobody waits for any more can still open its menu this much later.
+const LATE_MENU: Duration = Duration::from_secs(10);
+
 thread_local! {
     static CDP_PAUSED_UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
     // The one host-made right click whose menu is about to be asked for.
     static INVOCATION: RefCell<Option<Invocation>> = const { RefCell::new(None) };
     static INVOCATIONS: Cell<u64> = const { Cell::new(0) };
+    // Until when a host-made right click that went unanswered may still ask
+    // for its menu.
+    static LATE_UNTIL: Cell<Option<Instant>> = const { Cell::new(None) };
 }
 
 struct Invocation {
@@ -278,8 +288,8 @@ fn evaluates_true(core: &ICoreWebView2, expression: &str, budget: Duration) -> R
 /// WebView2 has no call for this. Choosing one of the extension's own menu
 /// items is an invocation, so `bridge` (its host page) adds one, a right click
 /// hidden from the page asks for the menu, and `choose_invocation` picks it
-/// without showing anything. Every wait is short: a page that does not answer
-/// only costs the extension this access. False when nothing was invoked.
+/// without showing anything. Every wait is bounded: a page that does not answer
+/// only costs the extension this access, and its late menu is never shown. False when nothing was invoked.
 pub(crate) fn invoke(bridge: &ICoreWebView2, page: &ICoreWebView2) -> Result<bool> {
     if CDP_PAUSED_UNTIL
         .get()
@@ -290,18 +300,25 @@ pub(crate) fn invoke(bridge: &ICoreWebView2, page: &ICoreWebView2) -> Result<boo
     let sequence = INVOCATIONS.get().wrapping_add(1);
     INVOCATIONS.set(sequence);
     let token = format!("zephium-invoke-{sequence}");
-    if !evaluates_true(
+    let offered = evaluates_true(
         bridge,
         &format!("window.__zephiumInvoke?.('{token}')"),
-        Duration::from_millis(500),
-    )? {
-        return Ok(false);
+        Duration::from_secs(1),
+    );
+    if !matches!(offered, Ok(true)) {
+        // The item may still appear once the host page answers: take it back.
+        let _ = send_cdp(
+            bridge,
+            "Runtime.evaluate",
+            &json!({"expression": format!("window.__zephiumInvoked?.('{token}', false)")}),
+        );
+        return offered;
     }
     let chosen = (|| {
         evaluates_true(
             page,
             zephium_webext::windows::INVOKE_SHIELD_SCRIPT,
-            Duration::from_millis(300),
+            Duration::from_secs(1),
         )?;
         let (tx, rx) = mpsc::channel();
         INVOCATION.set(Some(Invocation {
@@ -316,7 +333,8 @@ pub(crate) fn invoke(bridge: &ICoreWebView2, page: &ICoreWebView2) -> Result<boo
                     "buttons": buttons, "clickCount": 1}),
             )?;
         }
-        wait_within(rx, Duration::from_millis(400))
+        wait_within(rx, MENU_BUDGET)
+            .inspect_err(|_| LATE_UNTIL.set(Some(Instant::now() + LATE_MENU)))
     })();
     INVOCATION.set(None);
     // Waits for Chromium to run the item, then removes it either way.
@@ -333,7 +351,14 @@ pub(crate) fn invoke(bridge: &ICoreWebView2, page: &ICoreWebView2) -> Result<boo
 /// Answers the menu a host-made right click asked for. True when it was that
 /// one: the item is chosen, if it is there, and no menu may be shown.
 pub(crate) fn choose_invocation(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> bool {
+    let late = LATE_UNTIL
+        .get()
+        .is_some_and(|until| Instant::now() < until);
     let Some(invocation) = INVOCATION.take() else {
+        if late && at_host_click(args) {
+            LATE_UNTIL.set(None);
+            return true;
+        }
         return false;
     };
     let chosen = (|| {
@@ -347,8 +372,24 @@ pub(crate) fn choose_invocation(args: &ICoreWebView2ContextMenuRequestedEventArg
         }
         Ok(true)
     })();
+    if late && matches!(chosen, Ok(false)) {
+        // An earlier click's menu, made before this item existed. The one
+        // being waited for is still to come.
+        LATE_UNTIL.set(None);
+        INVOCATION.set(Some(invocation));
+        return true;
+    }
     let _ = invocation.chosen.send(chosen);
     true
+}
+
+/// Whether a menu was asked for in the page's corner, where the host clicks.
+fn at_host_click(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> bool {
+    let mut point = POINT::default();
+    // SAFETY: the live event's own arguments, on its owning UI thread.
+    unsafe { args.Location(&mut point) }.is_ok()
+        && (0..=8).contains(&point.x)
+        && (0..=8).contains(&point.y)
 }
 
 /// The command of the item labelled `token`. An extension with several items

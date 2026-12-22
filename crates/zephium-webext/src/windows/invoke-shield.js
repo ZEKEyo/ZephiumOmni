@@ -25,7 +25,8 @@
     if (event.type === 'mousedown') event.preventDefault();
     if (event.type === 'contextmenu') clear();
   };
-  const timer = setTimeout(clear, 600);
+  // Outlasts the host's own wait for the menu.
+  const timer = setTimeout(clear, 2000);
   for (const type of types) window.addEventListener(type, stop, true);
   window.oncontextmenu = null;
   Event.prototype.preventDefault = function () { if (!exempt(this)) Reflect.apply(prevent, this, []); };
