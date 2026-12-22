@@ -2739,7 +2739,7 @@ impl Engine for WebviewEngine {
 
     #[cfg(target_os = "windows")]
     fn trim_visible_memory(&self) {
-        self.run(|| host::best_effort_with(|host| host.trim_visible_memory()));
+        self.run(|| host::best_effort_with(|host| host.trim_page_memory()));
     }
 
     fn set_dormant(&self, ids: Vec<ItemId>, request: u64) {

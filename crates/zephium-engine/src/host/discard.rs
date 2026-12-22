@@ -882,27 +882,6 @@ impl EngineHost {
         self.release_spare();
     }
 
-    /// Renews the low memory target of every page on screen. WebView2 trims
-    /// its processes when the target drops, and they grow back as the page
-    /// runs, so the target is raised and dropped again. This pages idle
-    /// memory out rather than freeing it; a page keeps playing throughout.
-    /// Hidden pages are left to suspension.
-    #[cfg(target_os = "windows")]
-    pub(crate) fn trim_visible_memory(&self) {
-        use wry::WebViewExtWindows;
-        for (id, view) in &self.views {
-            if self.hidden.contains(id) || self.dormant.contains(id) {
-                continue;
-            }
-            let _ = view
-                .view
-                .set_memory_usage_level(wry::MemoryUsageLevel::Normal);
-            let _ = view
-                .view
-                .set_memory_usage_level(wry::MemoryUsageLevel::Low);
-        }
-    }
-
     /// Closes the warm spare view, if one is waiting; the next completed load
     /// may build another.
     pub(crate) fn release_spare(&mut self) {

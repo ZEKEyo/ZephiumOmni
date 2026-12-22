@@ -775,6 +775,10 @@ impl EngineHost {
         let on_load = self.sink.clone();
         let load_permit = event_permit.clone();
         let load_navigation = navigation.clone();
+        #[cfg(target_os = "windows")]
+        let page_rest = Rc::new(super::page_rest::PageRest::new());
+        #[cfg(target_os = "windows")]
+        let load_rest = page_rest.clone();
         #[cfg(target_os = "macos")]
         let page_permission_pending = self.page_permissions.pending_presence();
         #[cfg(target_os = "macos")]
@@ -1999,6 +2003,11 @@ impl EngineHost {
             };
             match transition {
                 NavigationTransition::Started(epoch) => {
+                    #[cfg(target_os = "windows")]
+                    {
+                        load_rest.loading(std::time::Instant::now());
+                        super::dispatch::best_effort_with(move |host| host.wake_page_memory(id));
+                    }
                     #[cfg(target_os = "macos")]
                     if let Some(broker) = load_file_uploads.upgrade() {
                         broker.cancel();
@@ -2070,6 +2079,8 @@ impl EngineHost {
                     }
                 }
                 NavigationTransition::Finished(epoch) => {
+                    #[cfg(target_os = "windows")]
+                    load_rest.loaded(std::time::Instant::now());
                     if load_navigation.is_current(epoch) {
                         page_load.set(None);
                         load_permit
@@ -2097,6 +2108,8 @@ impl EngineHost {
                     // The transition was current when accepted. End its
                     // loading state even when a provisional failure restored
                     // the still-visible previous committed document.
+                    #[cfg(target_os = "windows")]
+                    load_rest.loaded(std::time::Instant::now());
                     page_load.set(None);
                     load_permit.emit(&on_load, EngineEvent::LoadingChanged { id, loading: false });
                     if let Some(request) = request {
@@ -2224,8 +2237,8 @@ impl EngineHost {
                 return None;
             }
         };
-        // Pages run at the low memory target from the start. The desktop's
-        // memory timer renews it (`trim_visible_memory`).
+        // An idle spare stays at the low memory target; a load raises it and
+        // the desktop's memory timer lowers it again (`trim_page_memory`).
         #[cfg(target_os = "windows")]
         {
             use wry::WebViewExtWindows;
@@ -2825,6 +2838,8 @@ impl EngineHost {
                 let queued_permit = observation_permit.clone();
                 let queued_navigation = observation_navigation.clone();
                 with_source_observation(id, move |host| {
+                    #[cfg(target_os = "windows")]
+                    host.wake_swapped_page_memory(id);
                     host.emit_navigation_observation(id, &queued_permit, &queued_navigation, epoch);
                 });
             },
@@ -2931,6 +2946,8 @@ impl EngineHost {
             scriptlet,
             #[cfg(target_os = "windows")]
             extension_window: Cell::new(None),
+            #[cfg(target_os = "windows")]
+            page_rest,
             #[cfg(target_os = "windows")]
             windows_final_discard: None,
             #[cfg(target_os = "windows")]

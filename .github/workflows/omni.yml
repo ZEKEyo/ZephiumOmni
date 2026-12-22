@@ -93,7 +93,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: omni-engine
-      - run: cargo test --locked -p zephium-engine --lib -- webext_windows::startup host_recovery a_completion
+      - run: cargo test --locked -p zephium-engine --lib -- webext_windows::startup page_rest host_recovery a_completion
 
   # Upstream checks the IPC contracts on macOS. Generated on Windows they may
   # differ for platform reasons, so this job shows the drift and keeps the

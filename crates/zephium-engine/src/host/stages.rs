@@ -511,6 +511,7 @@ impl EngineHost {
                 }
             }
             for id in woken {
+                self.wake_page_memory(id);
                 self.cancel_suspend_guard(id);
                 self.refresh_missed_styles(id);
                 self.resume_store_button_poll(id);

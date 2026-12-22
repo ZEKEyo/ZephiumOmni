@@ -8385,8 +8385,9 @@ fn finish_browser_setup(
 
     #[cfg(target_os = "windows")]
     {
-        // A page that plays or loads grows back within seconds of a trim, so
-        // pages on screen are trimmed every few seconds. Measured on a playing
+        // A page that plays grows back within seconds of a trim, so settled
+        // pages on screen are trimmed every few seconds; the engine leaves
+        // alone those loading or just shown. Measured on a playing
         // video, that halved average use against every 30 s with no more CPU
         // or dropped frames. The chrome is mostly idle and needs it less.
         const MEMORY_TRIM_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
